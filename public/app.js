@@ -534,25 +534,32 @@ function renderGame() {
   updateDynamic();
 }
 
+// Défilement : les sons se posent un par un dans la grille ;
+// le son en cours s'affiche en grand par-dessus, avec un flou qui cache les autres
 function reelView(m) {
   const s = m.songs[L.reelIdx];
   Backdrop.set(s.cover);
-  const short = (s.title || '').length <= 14;
+  const short = (s.title || '').length <= 16;
+  const slots = m.songs.map((x, i) => {
+    if (i < L.reelIdx) return `
+      <div class="tile static ${i === L.reelIdx - 1 ? 'landed' : ''}">
+        <div class="art"><img src="${img(x.cover)}" alt="" onerror="this.src='${PH}'" /></div>
+        <div class="t ellipsis">${h(x.title)}</div>
+        <div class="a ellipsis">${h(x.artist)}</div>
+      </div>`;
+    return `<div class="tile slot ${i === L.reelIdx ? 'now' : ''}"><div class="art"></div></div>`;
+  }).join('');
   return `
-  <section class="reel">
-    <div class="reel-cover" id="reelCard" title="Son suivant"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
-    <div class="reel-text">
+  <div class="tiles">${slots}</div>
+  <div class="spotlight" id="spot" title="Son suivant">
+    <div class="spot-inner">
+      <img class="spot-cover" src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />
       <div class="idx">${L.reelIdx + 1} sur ${m.songs.length}</div>
-      <h1 class="${short ? 'mega' : 'big'} title">${h(s.title)}</h1>
-      <p class="artist">${h(s.artist)}</p>
+      <h1 class="${short ? 'mega' : 'big'} spot-title">${h(s.title)}</h1>
+      <p class="spot-artist">${h(s.artist)}</p>
     </div>
-  </section>
-  <div class="reel-foot">
-    <div class="ticks">${m.songs.map((_, i) => `<i class="${i < L.reelIdx ? 'done' : i === L.reelIdx ? 'now' : ''}"></i>`).join('')}</div>
-    <div class="actions">
-      <button class="pill ghost" id="next">Son suivant</button>
-      <button class="pill" id="toVote">Passer au vote</button>
-    </div>
+    <p class="spot-hint">Clique n'importe où pour passer au son suivant</p>
+    <button class="pill spot-vote" id="toVote">Passer au vote</button>
   </div>`;
 }
 
@@ -655,8 +662,10 @@ const canHover = () => matchMedia('(hover: hover)').matches;
 
 function bindGame(m) {
   if (L.stage === 'reel') {
-    document.getElementById('reelCard').onclick = nextReel;
-    document.getElementById('next').onclick = nextReel;
+    document.getElementById('spot').onclick = (e) => {
+      if (e.target.closest('#toVote')) return;
+      nextReel();
+    };
     document.getElementById('toVote').onclick = goVote;
     return;
   }
