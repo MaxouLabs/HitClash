@@ -1,0 +1,14 @@
+# Hébergement Render (offre gratuite) : chaque modification poussée sur main est mise en ligne automatiquement.
+services:
+  - type: web
+    name: hitclash
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /sante
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

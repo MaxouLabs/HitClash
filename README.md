@@ -4,10 +4,8 @@ Chaque joueur colle sa playlist Spotify ou Deezer. Tous les sons sont mélangés
 
 ## En ligne
 
-Le site tourne sur le VPS, à côté de TCGFoot mais complètement séparé (utilisateur, dossier, service et port à part, mémoire et processeur plafonnés).
-**Chaque modification poussée sur `main` est mise en ligne toute seule en 2 minutes maximum** : le serveur vérifie GitHub et installe la nouvelle version. Si elle ne démarre pas, il revient automatiquement à la précédente.
-
-Installation initiale : `deploy/installer.sh` (lancé une seule fois depuis GitHub Actions).
+Hébergé sur Render (offre gratuite, voir `render.yaml`). Chaque modification poussée sur `main` est mise en ligne automatiquement.
+Sur l'offre gratuite, le site s'endort après 15 minutes sans visite et met environ 1 minute à se réveiller.
 
 ## Mode démo (développement)
 
