@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
-const { importLink, deezerFreshPreview, DEMO } = require('./importers');
+const { importLink, parseLink, dedupeKey, deezerFreshPreview, DEMO } = require('./importers');
 const { Room, audioRegistry } = require('./game');
 
 const PORT = process.env.PORT || 3000;
@@ -176,6 +176,12 @@ io.on('connection', (socket) => {
     if (socket.data.importing) throw new Error('Un import est déjà en cours');
     socket.data.importing = true;
     try {
+      // Deezer bloque les serveurs d'hébergement : c'est le navigateur du joueur qui lit la playlist
+      const ref = await parseLink(url);
+      if (ref.source === 'deezer') {
+        ack && ack({ needClient: true, type: ref.type, id: ref.id });
+        return;
+      }
       const imported = await importLink(url);
       if (!imported.tracks.length) throw new Error('Aucun morceau trouvé dans cette playlist');
       r.addLink(socket.data.pid, imported);
@@ -186,6 +192,27 @@ io.on('connection', (socket) => {
     } finally {
       socket.data.importing = false;
     }
+  }));
+
+  // Morceaux Deezer lus par le navigateur du joueur, vérifiés ici avant d'être acceptés
+  socket.on('addTracks', safe(({ source, type, id, name, tracks }, ack) => {
+    const r = room();
+    if (!r || r.phase !== 'lobby') throw new Error("Impossible d'ajouter une playlist maintenant");
+    if (source !== 'deezer' || !/^\d{1,20}$/.test(String(id)) || !Array.isArray(tracks)) throw new Error('Playlist invalide');
+    const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+    const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.dzcdn\.net\//i.test(u) ? u.slice(0, 600) : null);
+    const clean = [];
+    for (const t of tracks.slice(0, 2000)) {
+      if (!t || !/^\d{1,20}$/.test(String(t.did))) continue;
+      const tr = { source: 'deezer', did: String(t.did), title: str(t.title, 200), artist: str(t.artist, 200), preview: okUrl(t.preview), cover: okUrl(t.cover) };
+      if (!tr.title || !tr.preview) continue;
+      tr.dkey = dedupeKey(tr);
+      clean.push(tr);
+    }
+    if (!clean.length) throw new Error('Aucun morceau avec extrait trouvé dans cette playlist');
+    r.addLink(socket.data.pid, { source: 'deezer', type: type === 'album' ? 'album' : 'playlist', id: String(id), name: str(name, 120) || 'Playlist Deezer', tracks: clean, partial: false });
+    ack && ack({ ok: true, name: str(name, 120) || 'Playlist Deezer', count: clean.length });
+    broadcast(r);
   }));
 
   socket.on('removeLink', safe(({ idx }) => {

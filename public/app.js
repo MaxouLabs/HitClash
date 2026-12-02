@@ -54,6 +54,50 @@ volInput.addEventListener('input', () => {
   if (Player.cur) Player.cur.volume = volume;
 });
 
+// ---------- Deezer : lu directement par le navigateur (Deezer bloque les serveurs d'hébergement) ----------
+const Deezer = {
+  jsonp(url) {
+    return new Promise((res, rej) => {
+      const cb = 'dz' + Math.random().toString(36).slice(2);
+      const sc = document.createElement('script');
+      const done = () => { delete window[cb]; sc.remove(); clearTimeout(t); };
+      const t = setTimeout(() => { done(); rej(new Error('Deezer ne répond pas')); }, 10000);
+      window[cb] = (d) => { done(); res(d); };
+      sc.onerror = () => { done(); rej(new Error('Deezer ne répond pas')); };
+      sc.src = url + (url.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+      document.head.appendChild(sc);
+    });
+  },
+  async importList(type, id) {
+    const head = await this.jsonp(`https://api.deezer.com/${type}/${id}`);
+    if (head.error) throw new Error('Playlist Deezer introuvable (est-elle bien publique ?)');
+    const tracks = [];
+    let next = `https://api.deezer.com/${type}/${id}/tracks?limit=100`;
+    for (let guard = 0; next && guard < 15; guard++) {
+      const page = await this.jsonp(next);
+      if (page.error) break;
+      for (const t of page.data || []) {
+        if (t.readable === false || !t.preview) continue;
+        tracks.push({
+          did: String(t.id),
+          title: t.title_short || t.title,
+          artist: (t.artist && t.artist.name) || '',
+          preview: t.preview,
+          cover: (t.album && (t.album.cover_big || t.album.cover_medium)) || head.cover_big || null,
+        });
+      }
+      next = page.next || null;
+    }
+    return { name: head.title || 'Playlist Deezer', tracks };
+  },
+  // les liens d'extraits Deezer expirent : on en redemande un frais avant de jouer
+  async preview(did) {
+    const j = await this.jsonp(`https://api.deezer.com/track/${did}`);
+    if (!j.preview) throw new Error('pas d\u2019extrait');
+    return j.preview;
+  },
+};
+
 const Player = {
   cache: new Map(),
   cur: null,
@@ -66,7 +110,7 @@ const Player = {
     if (!a) {
       a = new Audio();
       a.preload = 'auto';
-      a.src = this.url(k);
+      this.ensureSrc(k, a);
       a.addEventListener('error', () => {
         if (this.curKey === k && this.onEnd) {
           const cb = this.onEnd;
@@ -85,6 +129,19 @@ const Player = {
     }
     return a;
   },
+  ensureSrc(k, a) {
+    if (!k.startsWith('dz-')) {
+      if (!a.src) a.src = this.url(k);
+      return Promise.resolve();
+    }
+    if (a.dataset.at && Date.now() - +a.dataset.at < 8 * 60 * 1000) return Promise.resolve();
+    if (a._pending) return a._pending;
+    a._pending = Deezer.preview(k.slice(3))
+      .then((u) => { a.src = u; })
+      .catch(() => { a.src = this.url(k); })
+      .finally(() => { a.dataset.at = Date.now(); a._pending = null; });
+    return a._pending;
+  },
   preload(keys) { keys.forEach((k) => this.get(k)); },
   play(k, ms, onEnd) {
     this.stop();
@@ -93,9 +150,12 @@ const Player = {
     this.curKey = k;
     this.onEnd = onEnd || null;
     a.volume = volume;
-    try { a.currentTime = 0; } catch {}
-    const p = a.play();
-    if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') showUnlock(); });
+    this.ensureSrc(k, a).then(() => {
+      if (this.curKey !== k) return;
+      try { a.currentTime = 0; } catch {}
+      const p = a.play();
+      if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') showUnlock(); });
+    });
     if (ms) this.timer = setTimeout(() => { const cb = this.onEnd; this.stop(); cb && cb(); }, ms);
     markPlaying(k);
   },
@@ -365,7 +425,16 @@ function renderLobby() {
     if (!url || L.importing) return;
     L.importing = true;
     renderLobby();
-    const r = await call('addLink', { url });
+    let r = await call('addLink', { url });
+    if (r.needClient) {
+      try {
+        const list = await Deezer.importList(r.type, r.id);
+        if (!list.tracks.length) throw new Error('Aucun morceau avec extrait dans cette playlist');
+        r = await call('addTracks', { source: 'deezer', type: r.type, id: r.id, name: list.name, tracks: list.tracks });
+      } catch (e) {
+        r = { error: e.message };
+      }
+    }
     L.importing = false;
     if (r.error) { toast(r.error, 'error'); renderLobby(); return; }
     document.getElementById('link').value = '';
