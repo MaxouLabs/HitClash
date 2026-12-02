@@ -1,0 +1,265 @@
+// Hitclash — serveur (Express + Socket.IO)
+'use strict';
+
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const { importLink, deezerFreshPreview, DEMO } = require('./importers');
+const { Room, audioRegistry } = require('./game');
+
+const PORT = process.env.PORT || 3000;
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: false } });
+
+app.get('/sante', (req, res) => res.type('text').send('ok'));
+app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+
+// ---------- Audio : redirige vers un extrait toujours valide ----------
+const freshCache = new Map(); // did -> {url, until}
+app.get('/api/audio/:key', async (req, res) => {
+  const info = audioRegistry.get(req.params.key);
+  if (!info) return res.status(404).end();
+  try {
+    if (info.did && info.source !== 'demo') {
+      const c = freshCache.get(info.did);
+      if (c && c.until > Date.now()) return res.redirect(302, c.url);
+      const url = await deezerFreshPreview(info.did);
+      if (url) {
+        freshCache.set(info.did, { url, until: Date.now() + 8 * 60 * 1000 });
+        return res.redirect(302, url);
+      }
+    }
+    if (info.preview) return res.redirect(302, info.preview);
+  } catch (e) {
+    if (info.preview) return res.redirect(302, info.preview);
+  }
+  res.status(404).end();
+});
+
+// ---------- Proxy d'images (pour générer l'image partageable sans blocage navigateur) ----------
+const IMG_HOSTS = /(^|\.)(scdn\.co|spotifycdn\.com|dzcdn\.net)$/i;
+app.get('/api/img', async (req, res) => {
+  try {
+    const u = new URL(String(req.query.u || ''));
+    if (u.protocol !== 'https:' || !IMG_HOSTS.test(u.hostname)) return res.status(400).end();
+    const r = await fetch(u.href);
+    if (!r.ok) return res.status(502).end();
+    res.set('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    res.status(400).end();
+  }
+});
+
+// ---------- Mode démo : sons et pochettes générés (pour tester sans Spotify/Deezer) ----------
+if (DEMO) {
+  app.get('/api/demo-tone/:n', (req, res) => {
+    const n = parseInt(req.params.n, 10) || 0;
+    const rate = 22050, secs = 30, len = rate * secs;
+    const buf = Buffer.alloc(44 + len * 2);
+    buf.write('RIFF', 0); buf.writeUInt32LE(36 + len * 2, 4); buf.write('WAVE', 8);
+    buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+    buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+    buf.write('data', 36); buf.writeUInt32LE(len * 2, 40);
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16];
+    const base = 196 * Math.pow(2, (n % 12) / 12);
+    for (let i = 0; i < len; i++) {
+      const t = i / rate;
+      const step = Math.floor(t * 4) % 8;
+      const f = base * Math.pow(2, scale[(step + n) % 8] / 12);
+      const env = Math.exp(-((t * 4) % 1) * 3);
+      buf.writeInt16LE(Math.round(Math.sin(2 * Math.PI * f * t) * env * 9000), 44 + i * 2);
+    }
+    res.set('Content-Type', 'audio/wav').send(buf);
+  });
+  app.get('/api/demo-cover/:n', (req, res) => {
+    const n = parseInt(req.params.n, 10) || 0;
+    const h1 = (n * 47) % 360, h2 = (h1 + 60) % 360;
+    res.set('Content-Type', 'image/svg+xml').send(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h1},80%,55%)"/><stop offset="1" stop-color="hsl(${h2},70%,25%)"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="${80 + (n * 37) % 140}" cy="${80 + (n * 53) % 140}" r="${40 + (n % 5) * 12}" fill="rgba(255,255,255,.18)"/><text x="24" y="270" font-family="Arial" font-weight="bold" font-size="44" fill="rgba(255,255,255,.85)">#${n}</text></svg>`
+    );
+  });
+}
+
+// ---------- Salons ----------
+const rooms = new Map();
+const sockets = new Map(); // pid -> socket
+
+function newCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let c;
+  do c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
+  while (rooms.has(c));
+  return c;
+}
+
+function broadcast(room) {
+  room.touch();
+  for (const pid of room.players.keys()) {
+    const s = sockets.get(pid);
+    if (s && s.data.code === room.code) s.emit('state', room.stateFor(pid));
+  }
+  room.notice = null;
+}
+
+function attach(socket, room, pid) {
+  const old = sockets.get(pid);
+  if (old && old.id !== socket.id) old.disconnect(true);
+  socket.data.code = room.code;
+  socket.data.pid = pid;
+  sockets.set(pid, socket);
+  socket.join(room.code);
+  room.setConnected(pid, true);
+}
+
+const secrets = new Map(); // pid -> secret
+
+io.on('connection', (socket) => {
+  const room = () => rooms.get(socket.data.code);
+  const safe = (fn) => async (data, ack) => {
+    let acked = false;
+    const once = (v) => {
+      if (!acked && typeof ack === 'function') {
+        acked = true;
+        ack(v);
+      }
+    };
+    try {
+      await fn(data || {}, once);
+      once({ ok: true });
+    } catch (e) {
+      once({ error: e.message || 'Erreur' });
+    }
+  };
+
+  socket.on('create', safe(({ name, solo }, ack) => {
+    const code = newCode();
+    const r = new Room(code, { solo: !!solo }, broadcast);
+    rooms.set(code, r);
+    const pid = crypto.randomUUID();
+    const secret = crypto.randomBytes(12).toString('hex');
+    secrets.set(pid, secret);
+    r.addPlayer(pid, name);
+    attach(socket, r, pid);
+    ack && ack({ ok: true, code, pid, secret });
+    broadcast(r);
+  }));
+
+  socket.on('join', safe(({ code, name }, ack) => {
+    const r = rooms.get(String(code || '').toUpperCase().trim());
+    if (!r) throw new Error('Salon introuvable');
+    const pid = crypto.randomUUID();
+    const secret = crypto.randomBytes(12).toString('hex');
+    r.addPlayer(pid, name);
+    secrets.set(pid, secret);
+    attach(socket, r, pid);
+    ack && ack({ ok: true, code: r.code, pid, secret });
+    broadcast(r);
+  }));
+
+  // Reconnexion après un rafraîchissement de page
+  socket.on('resume', safe(({ code, pid, secret }, ack) => {
+    const r = rooms.get(String(code || '').toUpperCase());
+    if (!r || !r.players.has(pid) || secrets.get(pid) !== secret) throw new Error('Session expirée');
+    attach(socket, r, pid);
+    ack && ack({ ok: true, code: r.code });
+    broadcast(r);
+  }));
+
+  socket.on('addLink', safe(async ({ url }, ack) => {
+    const r = room();
+    if (!r || r.phase !== 'lobby') throw new Error("Impossible d'ajouter une playlist maintenant");
+    if (socket.data.importing) throw new Error('Un import est déjà en cours');
+    socket.data.importing = true;
+    try {
+      const imported = await importLink(url);
+      if (!imported.tracks.length) throw new Error('Aucun morceau trouvé dans cette playlist');
+      r.addLink(socket.data.pid, imported);
+      ack && ack({ ok: true, name: imported.name, count: imported.tracks.length, partial: imported.partial });
+      broadcast(r);
+    } catch (e) {
+      throw new Error(e.message && !/fetch failed|ENOTFOUND|ECONN/.test(e.message) ? e.message : 'Impossible de joindre Spotify / Deezer');
+    } finally {
+      socket.data.importing = false;
+    }
+  }));
+
+  socket.on('removeLink', safe(({ idx }) => {
+    const r = room();
+    if (!r) return;
+    r.removeLink(socket.data.pid, idx);
+    broadcast(r);
+  }));
+
+  socket.on('settings', safe(({ size }) => {
+    const r = room();
+    if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') return;
+    if (['courte', 'moyenne', 'longue'].includes(size)) r.settings.size = size;
+    broadcast(r);
+  }));
+
+  socket.on('start', safe(async (_, ack) => {
+    const r = room();
+    if (!r) throw new Error('Salon introuvable');
+    const p = r.start(socket.data.pid);
+    ack && ack({ ok: true });
+    await p;
+  }));
+
+  socket.on('vote', safe(({ matchId, picks }, ack) => {
+    const r = room();
+    if (!r || !r.match || r.match.id !== matchId) throw new Error('Ce vote est terminé');
+    r.vote(socket.data.pid, picks);
+    ack && ack({ ok: true });
+  }));
+
+  socket.on('joker', safe(({ key }, ack) => {
+    const r = room();
+    if (!r) return;
+    r.useJoker(socket.data.pid, key);
+    ack && ack({ ok: true });
+  }));
+
+  socket.on('lobby', safe(() => {
+    const r = room();
+    if (r) r.backToLobby(socket.data.pid);
+  }));
+
+  socket.on('leave', safe(() => {
+    const r = room();
+    if (!r) return;
+    r.removePlayer(socket.data.pid);
+    sockets.delete(socket.data.pid);
+    socket.data.code = null;
+    if (!r.players.size) rooms.delete(r.code);
+    else broadcast(r);
+  }));
+
+  socket.on('disconnect', () => {
+    const r = room();
+    if (!r || sockets.get(socket.data.pid) !== socket) return;
+    r.setConnected(socket.data.pid, false);
+    if (![...r.players.values()].some((p) => p.connected) && r.phase === 'lobby') rooms.delete(r.code);
+    else broadcast(r);
+  });
+});
+
+// Nettoyage des salons inactifs
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, r] of rooms) {
+    const anyone = [...r.players.values()].some((p) => p.connected);
+    if ((!anyone && now - r.lastActivity > 15 * 60 * 1000) || now - r.lastActivity > 6 * 3600 * 1000) {
+      clearTimeout(r.timer);
+      rooms.delete(code);
+    }
+  }
+}, 60 * 1000);
+
+server.listen(PORT, process.env.HOST || undefined, () => {
+  console.log(`Hitclash prêt sur http://localhost:${PORT}${DEMO ? '  (mode démo actif)' : ''}`);
+});

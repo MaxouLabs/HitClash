@@ -1,0 +1,901 @@
+/* Hitclash — client */
+'use strict';
+
+const socket = io({ transports: ['websocket', 'polling'] });
+const $app = document.getElementById('app');
+const REEL_MS = 5000; // durée d'écoute de chaque son pendant le défilement
+const PH =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='300' height='300' fill='%231a1a1a'/%3E%3Ctext x='150' y='185' font-size='120' text-anchor='middle'%3E%F0%9F%8E%B5%3C/text%3E%3C/svg%3E";
+
+let S = null; // état reçu du serveur
+const L = {
+  sig: null,
+  matchKey: null,
+  stage: 'reel', // reel | vote | result
+  reelIdx: 0,
+  reelStart: 0,
+  picks: new Set(),
+  submitted: false,
+  resultAt: 0,
+  confettiFor: null,
+  importing: false,
+  duelAuto: false,
+  resultMs: 0,
+};
+
+// ---------- Utilitaires ----------
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initial = (n) => h((n || '?').trim().charAt(0).toUpperCase());
+const call = (ev, data) => new Promise((r) => socket.emit(ev, data || {}, (res) => r(res || {})));
+function toast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + (type || '');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (t.className = 'toast'), 3200);
+}
+const me = () => S && S.players.find((p) => p.id === S.you);
+const isHost = () => S && S.hostId === S.you;
+const playerById = (id) => S && S.players.find((p) => p.id === id);
+const img = (u) => h(u || PH);
+
+// ---------- Audio ----------
+let volume = store.get('sc-vol') ?? 0.8;
+const volInput = document.getElementById('volume');
+volInput.value = volume;
+volInput.addEventListener('input', () => {
+  volume = +volInput.value;
+  store.set('sc-vol', volume);
+  if (Player.cur) Player.cur.volume = volume;
+});
+
+const Player = {
+  cache: new Map(),
+  cur: null,
+  curKey: null,
+  timer: null,
+  onEnd: null,
+  url: (k) => '/api/audio/' + encodeURIComponent(k),
+  get(k) {
+    let a = this.cache.get(k);
+    if (!a) {
+      a = new Audio();
+      a.preload = 'auto';
+      a.src = this.url(k);
+      a.addEventListener('error', () => {
+        if (this.curKey === k && this.onEnd) {
+          const cb = this.onEnd;
+          this.stop();
+          setTimeout(cb, 600);
+        }
+      });
+      this.cache.set(k, a);
+      if (this.cache.size > 48) {
+        const old = this.cache.keys().next().value;
+        if (old !== this.curKey) {
+          this.cache.get(old).src = '';
+          this.cache.delete(old);
+        }
+      }
+    }
+    return a;
+  },
+  preload(keys) { keys.forEach((k) => this.get(k)); },
+  play(k, ms, onEnd) {
+    this.stop();
+    const a = this.get(k);
+    this.cur = a;
+    this.curKey = k;
+    this.onEnd = onEnd || null;
+    a.volume = volume;
+    try { a.currentTime = 0; } catch {}
+    const p = a.play();
+    if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') showUnlock(); });
+    if (ms) this.timer = setTimeout(() => { const cb = this.onEnd; this.stop(); cb && cb(); }, ms);
+    markPlaying(k);
+  },
+  stop() {
+    clearTimeout(this.timer);
+    if (this.cur) this.cur.pause();
+    this.cur = null;
+    this.curKey = null;
+    this.onEnd = null;
+    markPlaying(null);
+  },
+};
+function markPlaying(k) {
+  document.querySelectorAll('[data-key]').forEach((el) => el.classList.toggle('playing', !!k && el.dataset.key === k));
+}
+function showUnlock() {
+  const u = document.getElementById('unlock');
+  u.classList.remove('hidden');
+  u.querySelector('button').onclick = () => {
+    u.classList.add('hidden');
+    if (L.stage === 'reel') playReel();
+    else if (L.duelAuto) playDuelIntro();
+  };
+}
+
+// ---------- Fond : la pochette en cours teinte tout l'écran ----------
+const Backdrop = {
+  layers: [...document.querySelectorAll('.bd-layer')],
+  i: 0,
+  cur: undefined,
+  set(url) {
+    if (url === this.cur) return;
+    this.cur = url;
+    const next = this.layers[1 - this.i];
+    const prev = this.layers[this.i];
+    if (!url || url === 'dark') {
+      next.style.backgroundImage = '';
+      next.className = 'bd-layer ' + (url === 'dark' ? 'dark' : 'idle');
+    } else {
+      next.className = 'bd-layer';
+      next.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`;
+    }
+    requestAnimationFrame(() => next.classList.add('on'));
+    prev.classList.remove('on');
+    this.i = 1 - this.i;
+    setAccent(url);
+  },
+};
+// Couleur dominante de la pochette (sert à la lueur de la ligne de temps)
+const accentCache = new Map();
+function setAccent(url) {
+  const root = document.documentElement.style;
+  if (!url || url === 'dark') return root.setProperty('--accent', '#b9a6ff');
+  if (accentCache.has(url)) return root.setProperty('--accent', accentCache.get(url));
+  const i = new Image();
+  i.crossOrigin = 'anonymous';
+  i.onload = () => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 8;
+      const x = c.getContext('2d');
+      x.drawImage(i, 0, 0, 8, 8);
+      const d = x.getImageData(0, 0, 8, 8).data;
+      let r = 0, g = 0, b = 0;
+      for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; }
+      const n = d.length / 4;
+      const col = `rgb(${Math.min(255, (r / n) * 1.4) | 0},${Math.min(255, (g / n) * 1.4) | 0},${Math.min(255, (b / n) * 1.4) | 0})`;
+      accentCache.set(url, col);
+      if (Backdrop.cur === url) root.setProperty('--accent', col);
+    } catch {}
+  };
+  i.src = /^https?:/.test(url) ? '/api/img?u=' + encodeURIComponent(url) : url;
+}
+const Timeline = {
+  el: document.getElementById('timeline'),
+  run(ms) {
+    this.el.style.transition = 'none';
+    this.el.style.width = '0%';
+    if (!ms) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      this.el.style.transition = `width ${ms}ms linear`;
+      this.el.style.width = '100%';
+    }));
+  },
+  stop() { this.run(0); },
+};
+
+// ---------- Connexion / session ----------
+const urlRoom = new URLSearchParams(location.search).get('r');
+
+socket.on('connect', async () => {
+  const sess = store.get('sc-session');
+  if (sess && (!urlRoom || urlRoom.toUpperCase() === sess.code)) {
+    const r = await call('resume', sess);
+    if (r.ok) return;
+    store.del('sc-session');
+  }
+  if (!S) render();
+});
+socket.on('disconnect', () => toast('Connexion perdue, reconnexion en cours', 'error'));
+socket.on('state', (st) => {
+  const prevPhase = S && S.phase;
+  S = st;
+  if (st.notice) toast(st.notice.text, st.notice.type);
+  if (prevPhase !== st.phase) {
+    L.sig = null;
+    if (st.phase !== 'playing') { Player.stop(); Timeline.stop(); }
+  }
+  if (location.search.includes('r=') && st.code) history.replaceState(null, '', '/?r=' + st.code);
+  render();
+});
+
+function render() {
+  if (!S) return renderHome();
+  if (S.phase === 'lobby') return renderLobby();
+  if (S.phase === 'preparing') return renderPrep();
+  if (S.phase === 'playing') return renderGame();
+  if (S.phase === 'end') return renderEnd();
+}
+
+document.getElementById('logo').addEventListener('click', (e) => {
+  if (!S) return;
+  e.preventDefault();
+  if (confirm('Quitter le salon ?')) leave();
+});
+async function leave() {
+  await call('leave');
+  store.del('sc-session');
+  S = null;
+  Player.stop();
+  history.replaceState(null, '', '/');
+  render();
+}
+
+// ---------- Accueil ----------
+function renderHome() {
+  Backdrop.set(null);
+  const name = store.get('sc-name') || '';
+  $app.innerHTML = `
+  <section class="home">
+    <div>
+      <h1 class="mega">Vos playlists.<br/>Un seul son.</h1>
+      <p class="lede">Chacun colle sa playlist Spotify ou Deezer. Tout est mélangé, personne ne sait d'où vient quoi, et vous votez jusqu'au dernier son debout.</p>
+    </div>
+    <form class="home-form" id="homeForm" autocomplete="off">
+      <input class="field" id="name" maxlength="16" placeholder="Ton pseudo" value="${h(name)}" aria-label="Ton pseudo" />
+      <div class="row">
+        <button class="pill huge" id="create" type="submit">Créer un salon</button>
+        <button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>
+      </div>
+      <p class="or">Un pote t'a donné un code ?</p>
+      <div class="join">
+        <input class="field" id="code" maxlength="4" placeholder="Code" value="${h(urlRoom || '')}" aria-label="Code du salon" />
+        <button class="pill ghost" id="join" type="button">Rejoindre</button>
+      </div>
+    </form>
+  </section>`;
+  const $name = document.getElementById('name');
+  const getName = () => {
+    const n = $name.value.trim();
+    if (!n) { toast('Choisis un pseudo', 'error'); $name.focus(); return null; }
+    store.set('sc-name', n);
+    return n;
+  };
+  const enter = async (ev, data) => {
+    const r = await call(ev, data);
+    if (r.error) return toast(r.error, 'error');
+    store.set('sc-session', { code: r.code, pid: r.pid, secret: r.secret });
+  };
+  const join = () => {
+    const n = getName();
+    const c = document.getElementById('code').value.trim().toUpperCase();
+    if (!n) return;
+    if (c.length !== 4) return toast('Le code fait 4 lettres', 'error');
+    enter('join', { name: n, code: c });
+  };
+  document.getElementById('homeForm').onsubmit = (e) => {
+    e.preventDefault();
+    if (document.getElementById('code').value.trim().length === 4) return join();
+    const n = getName();
+    if (n) enter('create', { name: n });
+  };
+  document.getElementById('solo').onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true }); };
+  document.getElementById('join').onclick = join;
+  if (urlRoom) document.getElementById('create').textContent = 'Rejoindre le salon ' + urlRoom.toUpperCase();
+  if (!name) $name.focus();
+}
+
+// ---------- Salon ----------
+const SIZE_INFO = { courte: { label: 'Courte', time: 'env. 15 min' }, moyenne: { label: 'Moyenne', time: 'env. 30 min' }, longue: { label: 'Longue', time: 'env. 1 h' } };
+const SRC_ICON = { spotify: 'S', deezer: 'D', demo: '♪' };
+
+function renderLobby() {
+  Backdrop.set(null);
+  const prev = document.getElementById('link');
+  const keep = prev ? { v: prev.value, f: document.activeElement === prev } : null;
+  const host = isHost();
+  const total = S.players.reduce((a, p) => a + p.songs, 0);
+  const meP = me();
+  const ready = S.players.every((p) => p.songs > 0);
+  const enough = S.solo || S.players.length >= 2;
+  const invite = location.origin + '/?r=' + S.code;
+  const free = 4 - S.players.length;
+
+  $app.innerHTML = `
+  <section class="lobby">
+    <div>
+      ${S.solo
+        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">Ajoute une ou plusieurs playlists, puis lance le tournoi.</p>`
+        : `<p class="dim">Code du salon</p>
+           <div class="lobby-code">${h(S.code)}</div>
+           <button class="textbtn" id="copy">Copier le lien d'invitation</button>`}
+      <ul class="roster">
+        ${S.players.map((p) => `
+          <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
+            <span class="swatch"></span>
+            <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">hôte</span>' : ''}
+            <span class="n">${p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
+          </li>`).join('')}
+      </ul>
+      ${!S.solo && free > 0 ? `<p class="help">Encore ${free} place${free > 1 ? 's' : ''}.</p>` : ''}
+    </div>
+
+    <div>
+      <div class="panel-block">
+        <h2 class="h2">Tes playlists ${meP && meP.songs ? `<span class="dim" style="font-weight:500">· ${meP.songs} sons</span>` : ''}</h2>
+        <div class="add-row">
+          <input class="field" id="link" placeholder="Colle un lien Spotify ou Deezer" aria-label="Lien de playlist" />
+          <button class="pill" id="add" ${L.importing ? 'disabled' : ''}>${L.importing ? '<span class="spinner"></span>' : 'Ajouter'}</button>
+        </div>
+        <p class="help">La playlist doit être publique. Sur Spotify : les trois points, Partager, Copier le lien.</p>
+        ${(S.myLinks || []).length ? `<ul class="links">
+          ${S.myLinks.map((l, i) => `
+            <li>
+              <span class="src ${l.source}">${SRC_ICON[l.source] || '♪'}</span>
+              <div class="meta"><div class="ellipsis" style="font-weight:600">${h(l.name)}</div>
+              <div class="dim small">${l.count} sons${l.partial ? ', liste peut-être incomplète' : ''}</div></div>
+              <button class="x" data-rm="${i}" aria-label="Retirer ${h(l.name)}">Retirer</button>
+            </li>`).join('')}
+        </ul>` : ''}
+      </div>
+
+      <div class="panel-block">
+        <h2 class="h2">Durée de la partie</h2>
+        <div class="seg" role="radiogroup">
+          ${Object.entries(S.sizes).map(([k, n]) => `
+            <button class="${S.settings.size === k ? 'on' : ''}" data-size="${k}" ${host ? '' : 'disabled'} role="radio" aria-checked="${S.settings.size === k}">
+              <b>${SIZE_INFO[k].label}</b><span>${n} sons, ${SIZE_INFO[k].time}</span>
+            </button>`).join('')}
+        </div>
+        <p class="help">${total} sons ajoutés en tout${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}. Chaque joueur fournit la même part.${host ? '' : " C'est l'hôte qui choisit."}</p>
+      </div>
+
+      <div class="start-zone">
+        ${host
+          ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>Lancer le tournoi</button>
+             <span class="dim">${!enough ? 'Il faut au moins un autre joueur.' : !ready ? 'Chaque joueur doit ajouter une playlist.' : ''}</span>`
+          : `<span class="dim">L'hôte lancera le tournoi quand tout le monde sera prêt.</span>`}
+      </div>
+    </div>
+  </section>`;
+
+  const $link = document.getElementById('link');
+  if (keep) { $link.value = keep.v; if (keep.f) $link.focus(); }
+  const add = async () => {
+    const url = $link.value.trim();
+    if (!url || L.importing) return;
+    L.importing = true;
+    renderLobby();
+    const r = await call('addLink', { url });
+    L.importing = false;
+    if (r.error) { toast(r.error, 'error'); renderLobby(); return; }
+    document.getElementById('link').value = '';
+    toast(`${r.name} : ${r.count} sons ajoutés`);
+    renderLobby();
+  };
+  document.getElementById('add').onclick = add;
+  $link.addEventListener('keydown', (e) => e.key === 'Enter' && add());
+  $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
+  if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
+  const copy = document.getElementById('copy');
+  if (copy) copy.onclick = () => {
+    navigator.clipboard?.writeText(invite).then(() => toast('Lien copié, envoie-le à tes potes'), () => prompt('Copie ce lien :', invite));
+  };
+  const start = document.getElementById('start');
+  if (start) start.onclick = async () => {
+    start.disabled = true;
+    unlockAudio();
+    const r = await call('start');
+    if (r.error) { toast(r.error, 'error'); start.disabled = false; }
+  };
+}
+function bestSize(n) { let s = 16; while (s * 2 <= n) s *= 2; return s; }
+// Débloque l'audio du navigateur grâce au clic (politique d'autoplay)
+function unlockAudio() {
+  try { const a = new Audio(); a.muted = true; a.play().catch(() => {}); } catch {}
+}
+document.addEventListener('click', unlockAudio, { once: true });
+
+// ---------- Préparation ----------
+function renderPrep() {
+  const p = S.prep || { done: 0, target: 0 };
+  $app.innerHTML = `
+  <section class="prep">
+    <div class="count">${p.done}<span>/${p.target || '…'}</span></div>
+    <p class="lede" style="margin-top:22px">${p.target ? 'Sons prêts. On récupère les extraits et les pochettes.' : 'On mélange les playlists.'}</p>
+  </section>`;
+}
+
+// ---------- Jeu ----------
+function renderGame() {
+  const m = S.match;
+  if (!m) return;
+  const duel = S.round.stage === 'duel';
+  const key = m.id + (m.tiebreak ? '-t' : '');
+  if (L.matchKey !== key) {
+    const newMatch = !L.matchKey || !L.matchKey.startsWith(m.id);
+    L.matchKey = key;
+    L.picks = new Set(m.myVote || []);
+    L.submitted = !!m.myVote;
+    L.duelAuto = false;
+    Timeline.stop();
+    if (newMatch && !m.tiebreak && !m.myVote && !duel) {
+      L.stage = 'reel';
+      L.reelIdx = 0;
+      Player.preload(m.songs.slice(0, 3).map((s) => s.key));
+      setTimeout(playReel, 350);
+    } else {
+      L.stage = 'vote';
+      Player.stop();
+      if (duel && newMatch && !m.myVote) { L.duelAuto = true; setTimeout(playDuelIntro, 400); }
+    }
+  }
+  if (m.status === 'result' && L.stage !== 'result') {
+    L.stage = 'result';
+    L.duelAuto = false;
+    Player.stop();
+    Timeline.stop();
+  }
+  if (m.status === 'result') L.resultMs = m.resultMs;
+
+  const sig = [key, L.stage, L.stage === 'reel' ? L.reelIdx : '', m.status, m.status === 'result' ? (m.saved || []).join() + (m.myLosers || []).join() : ''].join('|');
+  if (sig === L.sig) return updateDynamic();
+  L.sig = sig;
+
+  const r = S.round;
+  const sub = duel
+    ? `Duel ${r.matchIndex + 1} sur ${r.matchCount}`
+    : `Poule ${r.matchIndex + 1} sur ${r.matchCount}. On en garde ${m.keep} sur ${m.songs.length}.`;
+
+  let body;
+  if (L.stage === 'reel') body = reelView(m);
+  else if (duel) body = duelView(m);
+  else body = gridView(m);
+
+  $app.innerHTML = `
+  <div class="hud">
+    <div><div class="round">${h(r.name.replace('Poules · ', 'Poules, '))}</div><div class="sub">${sub}</div></div>
+    <div class="right">
+      ${!S.solo && r.stage === 'group' ? `<span class="joker ${S.myJoker ? '' : 'used'}" title="Sauve un de tes sons éliminés, une fois par partie">Joker ${S.myJoker ? 'disponible' : 'utilisé'}</span>` : ''}
+      ${S.solo ? '' : `<div class="voters" id="voters"></div>`}
+    </div>
+  </div>
+  ${body}
+  ${S.bracket && duel ? bracketView() : ''}`;
+  bindGame(m);
+  updateDynamic();
+}
+
+function reelView(m) {
+  const s = m.songs[L.reelIdx];
+  Backdrop.set(s.cover);
+  const short = (s.title || '').length <= 14;
+  return `
+  <section class="reel">
+    <div class="reel-cover" id="reelCard" title="Son suivant"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
+    <div class="reel-text">
+      <div class="idx">${L.reelIdx + 1} sur ${m.songs.length}</div>
+      <h1 class="${short ? 'mega' : 'big'} title">${h(s.title)}</h1>
+      <p class="artist">${h(s.artist)}</p>
+    </div>
+  </section>
+  <div class="reel-foot">
+    <div class="ticks">${m.songs.map((_, i) => `<i class="${i < L.reelIdx ? 'done' : i === L.reelIdx ? 'now' : ''}"></i>`).join('')}</div>
+    <div class="actions">
+      <button class="pill ghost" id="next">Son suivant</button>
+      <button class="pill" id="toVote">Passer au vote</button>
+    </div>
+  </div>`;
+}
+
+function tileView(s, m) {
+  const res = m.status === 'result';
+  const isCand = m.candidates.includes(s.key);
+  let cls = 'tile';
+  let foot = '';
+  if (res) {
+    const win = m.winners.includes(s.key);
+    const saved = (m.saved || []).includes(s.key);
+    const bumped = (m.bumped || []).includes(s.key);
+    const mine = (m.myLosers || []).includes(s.key) && S.myJoker;
+    cls += win ? ' win' : ' out';
+    if (mine) cls += ' mine';
+    const n = Math.floor(m.tally[s.key] || 0);
+    const tag = saved ? '<span class="tag saved">Sauvé par un joker</span>' : win ? '<span class="tag win">Qualifié</span>' : bumped ? '<span class="tag out">Remplacé</span>' : '<span class="tag out">Éliminé</span>';
+    foot = `<div>${tag}${S.solo ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
+    if (mine) foot += `<button class="save" data-save="${h(s.key)}">Sauver ce son avec mon joker</button>`;
+  } else if (!isCand) {
+    cls += ' locked';
+    foot = '<div><span class="tag win">Déjà qualifié</span></div>';
+  } else if (L.picks.has(s.key)) cls += ' sel';
+  return `
+  <div class="${cls}" data-key="${h(s.key)}" data-cover="${h(s.cover || '')}" ${!res && isCand ? 'data-pick="1"' : ''}>
+    <div class="art">
+      <img src="${img(s.cover)}" alt="" loading="lazy" onerror="this.src='${PH}'" />
+      <span class="check">✓</span>
+      <span class="eq"><i></i><i></i><i></i></span>
+      <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
+    </div>
+    <div class="t ellipsis">${h(s.title)}</div>
+    <div class="a ellipsis">${h(s.artist)}</div>
+    ${foot}
+  </div>`;
+}
+
+function voteBar(m) {
+  if (m.status === 'result') {
+    let note = '';
+    if (m.randomTie) note = '<p class="notice">Égalité parfaite même après le revote : tirage au sort.</p>';
+    if ((m.saved || []).length) note += '<p class="notice">Un joueur a utilisé son joker pour sauver un son.</p>';
+    return `${note}<div class="result-line"><div id="cd"></div></div>`;
+  }
+  const tie = m.tiebreak ? `<p class="notice">Égalité. Revotez seulement entre les sons à égalité : il en reste ${m.slots} à garder.</p>` : '';
+  return `${tie}
+  <div class="vote-bar">
+    <div class="count" id="pickCount"></div>
+    <button class="pill" id="submit">Valider</button>
+  </div>`;
+}
+
+function gridView(m) {
+  const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
+  if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
+  return `${voteBar(m)}<div class="tiles">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
+}
+
+function duelView(m) {
+  const res = m.status === 'result';
+  Backdrop.set('dark');
+  const side = (s) => {
+    let cls = 'side';
+    if (res) cls += m.winners.includes(s.key) ? ' win' : ' lose';
+    else if (L.picks.has(s.key)) cls += ' sel';
+    return `
+    <div class="${cls}" data-key="${h(s.key)}" ${res ? '' : 'data-pick="1"'} style="--img:url('${img(s.cover).replace(/'/g, '%27')}')">
+      <div class="art"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
+      <div class="t">${h(s.title)}</div>
+      <div class="a">${h(s.artist)}</div>
+      ${res && !S.solo ? `<div class="dim small" style="margin-top:8px">${Math.floor(m.tally[s.key] || 0)} vote${Math.floor(m.tally[s.key] || 0) > 1 ? 's' : ''}</div>` : ''}
+    </div>`;
+  };
+  const [a, b] = m.songs;
+  return `
+  ${res ? `${m.randomTie ? '<p class="notice">Égalité parfaite : tirage au sort.</p>' : ''}` : m.tiebreak ? '<p class="notice">Égalité. On revote.</p>' : ''}
+  <section class="duel">${side(a)}<div class="vs">VS</div>${side(b)}</section>
+  ${res ? '<div class="result-line"><div id="cd"></div></div>' : `<p class="duel-note" id="pickCount"></p>`}
+  <p class="waiting" id="waiting" style="text-align:center"></p>`;
+}
+
+function bracketView() {
+  const cur = S.bracket.length - 1;
+  return `
+  <section class="bracket-wrap">
+    <h2 class="h2" style="margin-bottom:18px">Tableau final</h2>
+    <div class="bracket">
+      ${S.bracket.map((r, ri) => `
+        <div class="bround"><h4>${h(r.name)}</h4><div class="bcol">
+          ${r.duels.map((d, di) => `
+            <div class="bduel ${S.phase === 'playing' && ri === cur && di === S.round.matchIndex ? 'now' : ''}">
+              ${[d.a, d.b].map((s) => `<div class="bline ${d.winner ? (d.winner === s.key ? 'w' : 'l') : ''}"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'"/><span class="ellipsis">${h(s.title)}</span></div>`).join('')}
+            </div>`).join('')}
+        </div></div>`).join('')}
+    </div>
+  </section>`;
+}
+
+const canHover = () => matchMedia('(hover: hover)').matches;
+
+function bindGame(m) {
+  if (L.stage === 'reel') {
+    document.getElementById('reelCard').onclick = nextReel;
+    document.getElementById('next').onclick = nextReel;
+    document.getElementById('toVote').onclick = goVote;
+    return;
+  }
+  $app.querySelectorAll('[data-key]').forEach((el) => {
+    const k = el.dataset.key;
+    el.addEventListener('mouseenter', () => {
+      if (!canHover()) return;
+      L.duelAuto = false;
+      Player.play(k);
+      if (el.dataset.cover) Backdrop.set(el.dataset.cover);
+    });
+    el.addEventListener('mouseleave', () => { if (Player.curKey === k && canHover()) Player.stop(); });
+    if (el.dataset.pick) el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-play]') || e.target.closest('[data-save]')) return;
+      togglePick(k);
+    });
+  });
+  $app.querySelectorAll('[data-play]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const k = b.dataset.play;
+    const tile = b.closest('[data-cover]');
+    if (tile && tile.dataset.cover) Backdrop.set(tile.dataset.cover);
+    Player.curKey === k ? Player.stop() : Player.play(k, 15000);
+  }));
+  $app.querySelectorAll('[data-save]').forEach((b) => (b.onclick = async (e) => {
+    e.stopPropagation();
+    b.disabled = true;
+    const r = await call('joker', { key: b.dataset.save });
+    if (r.error) toast(r.error, 'error');
+    else toast('Son sauvé');
+  }));
+  const sub = document.getElementById('submit');
+  if (sub) sub.onclick = submitVote;
+  if (L.stage === 'result') runResultLine();
+}
+
+// Duel : on fait écouter A puis B (5 s chacun), puis on attend le vote
+function playDuelIntro(step = 0) {
+  const m = S && S.match;
+  if (!m || !L.duelAuto || m.status !== 'voting' || step > 1) { L.duelAuto = false; Timeline.stop(); return; }
+  Timeline.run(REEL_MS);
+  Player.play(m.songs[step].key, REEL_MS, () => playDuelIntro(step + 1));
+}
+
+function togglePick(k) {
+  const m = S.match;
+  if (L.submitted) L.submitted = false; // on modifie son vote
+  if (L.picks.has(k)) L.picks.delete(k);
+  else {
+    if (m.slots === 1) L.picks.clear();
+    else if (L.picks.size >= m.slots) return toast(`Tu as déjà choisi ${m.slots} sons, retire-en un d'abord`);
+    L.picks.add(k);
+  }
+  // Duel : un clic suffit pour voter
+  if (S.round.stage === 'duel' && m.slots === 1 && L.picks.size === 1) {
+    $app.querySelectorAll('.side[data-pick]').forEach((el) => el.classList.toggle('sel', L.picks.has(el.dataset.key)));
+    return submitVote();
+  }
+  updateDynamic();
+}
+
+async function submitVote() {
+  const m = S.match;
+  if (L.picks.size !== m.slots) return toast(`Choisis ${m.slots} son${m.slots > 1 ? 's' : ''}`);
+  L.submitted = true;
+  updateDynamic();
+  const r = await call('vote', { matchId: m.id, picks: [...L.picks] });
+  if (r.error) { L.submitted = false; toast(r.error, 'error'); updateDynamic(); }
+}
+
+function runResultLine() {
+  const cd = document.getElementById('cd');
+  if (!cd) return;
+  const total = Math.max(1, L.resultMs || 1);
+  cd.style.transition = 'none';
+  cd.style.width = '100%';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    cd.style.transition = `width ${total}ms linear`;
+    cd.style.width = '0%';
+  }));
+}
+
+function updateDynamic() {
+  const m = S.match;
+  if (!m) return;
+  const v = document.getElementById('voters');
+  if (v) v.innerHTML = S.players.filter((p) => p.connected).map((p) =>
+    `<div class="voter ${m.voted.includes(p.id) ? 'done' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' a voté' : ''}">${initial(p.name)}</div>`).join('');
+  $app.querySelectorAll('.tile[data-pick]').forEach((el) => el.classList.toggle('sel', L.picks.has(el.dataset.key)));
+  const duel = S.round.stage === 'duel';
+  const pc = document.getElementById('pickCount');
+  if (pc) pc.innerHTML = duel
+    ? (L.submitted ? 'Vote envoyé. Tu peux encore changer d’avis.' : 'Clique sur ton son préféré. Survole pour réécouter.')
+    : `${L.picks.size}/${m.slots}<small class="hover-hint">Survole un son pour le réécouter</small>`;
+  const sub = document.getElementById('submit');
+  if (sub) {
+    sub.disabled = L.picks.size !== m.slots || L.submitted;
+    sub.textContent = L.submitted ? 'Vote envoyé' : 'Valider';
+  }
+  const w = document.getElementById('waiting');
+  if (w) {
+    const active = S.players.filter((p) => p.connected).length;
+    w.textContent = m.status === 'voting' && L.submitted && !S.solo
+      ? `En attente des autres, ${m.voted.length} vote${m.voted.length > 1 ? 's' : ''} sur ${active}.`
+      : '';
+  }
+}
+
+// Défilement : chaque son joue 5 s puis on passe au suivant
+function playReel() {
+  const m = S && S.match;
+  if (!m || L.stage !== 'reel') return;
+  const s = m.songs[L.reelIdx];
+  Player.preload(m.songs.slice(L.reelIdx + 1, L.reelIdx + 3).map((x) => x.key));
+  Timeline.run(REEL_MS);
+  Player.play(s.key, REEL_MS, nextReel);
+}
+function nextReel() {
+  const m = S.match;
+  if (L.stage !== 'reel') return;
+  if (L.reelIdx >= m.songs.length - 1) return goVote();
+  L.reelIdx++;
+  renderGame();
+  playReel();
+}
+function goVote() {
+  Player.stop();
+  Timeline.stop();
+  L.stage = 'vote';
+  renderGame();
+}
+
+// Clavier : Espace ou flèche droite = son suivant, Entrée = valider
+document.addEventListener('keydown', (e) => {
+  if (!S || S.phase !== 'playing' || e.target.tagName === 'INPUT') return;
+  if (L.stage === 'reel' && (e.key === ' ' || e.key === 'ArrowRight')) { e.preventDefault(); nextReel(); }
+  else if (L.stage === 'vote' && e.key === 'Enter') submitVote();
+});
+
+// ---------- Fin ----------
+function renderEnd() {
+  const c = S.champion;
+  Backdrop.set(c.cover);
+  const owners = c.owners.map(playerById).filter(Boolean);
+  const short = (c.title || '').length <= 14;
+  $app.innerHTML = `
+  <section class="end-hero">
+    <div class="art"><img src="${img(c.cover)}" alt="" onerror="this.src='${PH}'" /></div>
+    <div>
+      <p class="kicker">${S.solo ? 'Ton son numéro un' : 'Votre son numéro un'}</p>
+      <h1 class="${short ? 'mega' : 'big'} title">${h(c.title)}</h1>
+      <p class="artist">${h(c.artist)}</p>
+      ${S.solo ? '' : `<p class="from"><span class="dim">Il venait de la playlist de </span>${owners.map((p) => `<span class="who" style="--c:${p.color}"><i></i>${h(p.name)}</span>`).join('')}</p>`}
+      <div class="end-actions">
+        <button class="pill" id="share">Partager l'image</button>
+        <button class="pill ghost" id="replay2">Réécouter</button>
+        ${isHost() ? '<button class="pill ghost" id="again">Nouvelle partie</button>' : ''}
+      </div>
+    </div>
+  </section>
+  <section class="end-body">
+    ${S.solo ? '' : `<div>
+      <h2 class="h2">Meilleur DJ</h2>
+      <p class="help">1 point par son qualifié en poule, 2 par duel gagné, 5 pour le vainqueur.</p>
+      <ol class="scores">${S.scores.map((p, i) => `<li><span class="rk">${i + 1}</span><b>${h(p.name)}</b><span class="pts">${p.score}</span></li>`).join('')}</ol>
+    </div>`}
+    <div style="${S.solo ? 'grid-column:1/-1' : ''}">
+      <h2 class="h2">${S.solo ? 'Ton top 16' : 'Le top 16, et de qui venait chaque son'}</h2>
+      <ul class="reveal">${S.reveal.map((s) => `<li><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'"/><div class="meta"><div class="ellipsis" style="font-weight:700">${h(s.title)}</div><div class="ellipsis dim">${h(s.artist)}</div></div>
+        ${S.solo ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ul>
+    </div>
+  </section>
+  ${bracketView()}`;
+  document.getElementById('share').onclick = shareImage;
+  document.getElementById('replay2').onclick = () => (Player.curKey ? Player.stop() : Player.play(c.key, 30000));
+  const again = document.getElementById('again');
+  if (again) again.onclick = () => call('lobby');
+  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); Player.play(c.key, 30000); }
+}
+
+function confetti() {
+  const colors = ['#ffffff', '#ffd166', '#7dffb2', '#ff5c8a', '#8fd3ff'];
+  for (let i = 0; i < 90; i++) {
+    const d = document.createElement('div');
+    d.className = 'confetti';
+    d.style.left = Math.random() * 100 + 'vw';
+    d.style.background = colors[i % colors.length];
+    d.style.animationDuration = 2.5 + Math.random() * 2.5 + 's';
+    d.style.animationDelay = Math.random() * 0.8 + 's';
+    d.style.transform = `rotate(${Math.random() * 360}deg)`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 6000);
+  }
+}
+
+// ---------- Image partageable ----------
+function loadImg(u) {
+  return new Promise((res) => {
+    const i = new Image();
+    i.crossOrigin = 'anonymous';
+    i.onload = () => res(i);
+    i.onerror = () => res(null);
+    i.src = !u ? PH : /^https?:/.test(u) ? '/api/img?u=' + encodeURIComponent(u) : u;
+  });
+}
+function roundRect(ctx, x, y, w, h2, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h2, r);
+  ctx.arcTo(x + w, y + h2, x, y + h2, r);
+  ctx.arcTo(x, y + h2, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function fitText(ctx, text, max, size, font) {
+  let s = size;
+  do { ctx.font = `${font} ${s}px "Bricolage Grotesque", sans-serif`; s -= 2; } while (ctx.measureText(text).width > max && s > 20);
+  let t = text;
+  while (ctx.measureText(t).width > max && t.length > 3) t = t.slice(0, -2);
+  return t === text ? t : t + '…';
+}
+async function shareImage() {
+  const btn = document.getElementById('share');
+  btn.disabled = true;
+  try {
+    await document.fonts.ready;
+    const W = 1080, H = 1350;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#000'); g.addColorStop(1, '#000');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const bg = await loadImg(S.champion.cover);
+    if (bg) {
+      ctx.save(); ctx.filter = 'blur(80px) saturate(1.6) brightness(0.7)';
+      ctx.drawImage(bg, -200, -200, W + 400, H + 400); ctx.restore();
+      const sh = ctx.createLinearGradient(0, 0, 0, H);
+      sh.addColorStop(0, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,.85)');
+      ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 46px "Bricolage Grotesque", sans-serif';
+    ctx.fillText('hitclash', W / 2, 92);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '700 30px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(S.solo ? 'Mon son numéro un' : 'Notre son numéro un', W / 2, 160);
+
+    const c = S.champion;
+    const cover = await loadImg(c.cover);
+    const cs = 600, cx = (W - cs) / 2, cy = 200;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 90;
+    roundRect(ctx, cx, cy, cs, cs, 14); ctx.fillStyle = '#222'; ctx.fill();
+    ctx.restore();
+    ctx.save(); roundRect(ctx, cx, cy, cs, cs, 14); ctx.clip();
+    if (cover) ctx.drawImage(cover, cx, cy, cs, cs);
+    ctx.restore();
+
+    ctx.fillStyle = '#fff';
+    ctx.fillText(fitText(ctx, c.title, 940, 54, '900'), W / 2, 890);
+    ctx.fillStyle = 'rgba(255,255,255,.62)';
+    ctx.font = '500 34px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(c.artist.length > 50 ? c.artist.slice(0, 48) + '…' : c.artist, W / 2, 945);
+
+    // Demi-finalistes
+    const semis = S.bracket.find((r) => r.duels.length === 2);
+    if (semis) {
+      const four = semis.duels.flatMap((d) => [d.a, d.b]).filter((s) => s.key !== c.key).slice(0, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.62)';
+      ctx.font = '700 22px "Bricolage Grotesque", sans-serif';
+      ctx.fillText('Juste derrière', W / 2, 1025);
+      const sz = 150, gap = 40, x0 = (W - (sz * 3 + gap * 2)) / 2;
+      for (let i = 0; i < four.length; i++) {
+        const im = await loadImg(four[i].cover);
+        const x = x0 + i * (sz + gap);
+        ctx.save(); roundRect(ctx, x, 1050, sz, sz, 8); ctx.clip();
+        ctx.fillStyle = '#222'; ctx.fillRect(x, 1050, sz, sz);
+        if (im) ctx.drawImage(im, x, 1050, sz, sz);
+        ctx.restore();
+        ctx.fillStyle = '#fff';
+        ctx.font = '600 20px "Bricolage Grotesque", sans-serif';
+        let t = four[i].title; while (ctx.measureText(t).width > sz + 30 && t.length > 3) t = t.slice(0, -2);
+        ctx.fillText(t === four[i].title ? t : t + '…', x + sz / 2, 1235);
+      }
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.font = '500 24px "Bricolage Grotesque", sans-serif';
+    const names = S.players.map((p) => p.name).join(' · ');
+    ctx.fillText(`${S.solo ? 'Tournoi solo' : names}, ${S.stats.poolSize} sons en compétition`, W / 2, 1305);
+
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], 'hitclash-vainqueur.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(hover: none)').matches) {
+      await navigator.share({ files: [file], title: 'Hitclash', text: `Notre son n°1 : ${c.title}` }).catch(() => {});
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hitclash-vainqueur.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('Image téléchargée');
+    }
+  } catch (e) {
+    toast("Impossible de créer l'image", 'error');
+  }
+  btn.disabled = false;
+}
+
+render();

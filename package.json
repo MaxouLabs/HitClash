@@ -1,0 +1,22 @@
+{
+  "name": "hitclash",
+  "version": "0.1.0",
+  "description": "Le tournoi de vos playlists",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "node scripts/run-demo.js",
+    "test-import": "node scripts/test-import.js",
+    "simulate": "node test/simulate.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
