@@ -334,16 +334,25 @@ const Player = {
     return a._pending;
   },
   preload(keys) { keys.forEach((k) => this.get(k)); },
-  play(k, ms, onEnd) {
+  play(k, ms, onEnd, start) {
     this.stop();
     const a = this.get(k);
     this.cur = a;
     this.curKey = k;
     this.onEnd = onEnd || null;
     a.volume = volume;
+    const from = start == null ? extractStart() : start;
     this.ensureSrc(k, a).then(() => {
       if (this.curKey !== k) return;
-      try { a.currentTime = 0; } catch {}
+      // on se place sur le passage de la manche (un extrait fait ~30 s)
+      const seek = () => {
+        try {
+          let t = from;
+          if (isFinite(a.duration) && a.duration > 0 && t + 6 > a.duration) t = Math.max(0, a.duration - 6);
+          a.currentTime = t;
+        } catch {}
+      };
+      if (a.readyState >= 1) seek(); else { try { a.currentTime = 0; } catch {} a.addEventListener('loadedmetadata', seek, { once: true }); }
       const p = a.play();
       if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') showUnlock(); });
     });
@@ -359,6 +368,16 @@ const Player = {
     markPlaying(null);
   },
 };
+// Chaque manche fait entendre un autre passage du son : on ne réentend jamais les mêmes 5 secondes
+function extractStart() {
+  if (!S || S.phase !== 'playing' || !S.plan || S.roundIndex == null) return 0;
+  const step = S.plan[S.roundIndex];
+  if (!step) return 0;
+  if (step.stage === 'duel') return 19; // souvent le refrain
+  if (step.podium) return 13;
+  const g = S.plan.slice(0, S.roundIndex).filter((x) => x.stage === 'group' && !x.podium).length;
+  return [0, 9, 18, 5][g % 4];
+}
 function markPlaying(k) {
   document.querySelectorAll('[data-key]').forEach((el) => el.classList.toggle('playing', !!k && el.dataset.key === k));
 }
@@ -894,10 +913,11 @@ function renderGame() {
   L.sig = sig;
 
   const r = S.round;
-  const kind = m.songs.length === 4 ? 'Carré' : 'Poule';
   const sub = duel
     ? `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`
-    : `${kind} ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
+    : m.podium
+    ? `Podium ${r.matchIndex + 1} sur ${r.matchCount} · classe-les, les 2 meilleurs passent · ${r.remaining} sons encore en lice`
+    : `Poule ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
 
   let body;
   if (L.stage === 'reel') body = reelView(m);
@@ -984,7 +1004,10 @@ function updateReel(m) {
 }
 
 // nombre de sons à choisir : un son qualifié par un joker libère une place
-const needPicks = (m) => (m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
+const needPicks = (m) => (m.podium ? Math.max(1, m.candidates.length - 1) : m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
+const RANK_TXT = ['1er', '2e', '3e', '4e'];
+// Podium : classement d'un résultat, par points
+const podiumOrder = (m) => [...m.songs.map((x) => x.key)].sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0));
 
 function tileView(s, m) {
   const res = m.status === 'result';
@@ -998,7 +1021,11 @@ function tileView(s, m) {
     cls += win ? ' win' : ' out';
     const n = Math.floor(m.tally[s.key] || 0);
     const tag = saved ? '<span class="tag saved">Qualifié par un joker</span>' : win ? '<span class="tag win">Qualifié</span>' : '<span class="tag out">Éliminé</span>';
-    foot = `<div>${tag}${S.solo || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
+    if (m.podium) {
+      const r = podiumOrder(m).indexOf(s.key);
+      corner = `<span class="medal r${r + 1}">${r + 1}</span>`;
+      foot = `<div>${tag}<span class="votes">${RANK_TXT[r]}${S.solo ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
+    } else foot = `<div>${tag}${S.solo || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
   } else if (saved && !m.tiebreak) {
     cls += ' locked jokered';
     corner = '<span class="joker-tag">Qualifié par un joker</span>';
@@ -1019,7 +1046,7 @@ function tileView(s, m) {
   <div class="${cls}" data-key="${h(s.key)}" data-cover="${h(s.cover || '')}" ${!res && isCand ? 'data-pick="1"' : ''}>
     <div class="art">
       <img src="${img(s.cover)}" alt="" loading="lazy" onerror="this.src='${PH}'" />
-      <span class="check">✓</span>
+      <span class="check" data-check="${h(s.key)}">✓</span>
       ${corner}
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
@@ -1037,7 +1064,8 @@ function voteBar(m) {
     if (m.randomTie) note = '<p class="notice">Égalité parfaite même après le revote : tirage au sort.</p>';
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
-  const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>` : '';
+  const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>`
+    : m.podium ? `<p class="podium-help">Clique les sons dans l'ordre, du 1er au 3e. Survole pour réécouter.</p>` : '';
   return `${tie}
   <div class="vote-bar">
     <div class="count" id="pickCount"></div>
@@ -1048,7 +1076,7 @@ function voteBar(m) {
 function gridView(m) {
   const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
   if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
-  return `${voteBar(m)}<div class="tiles">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
+  return `${voteBar(m)}<div class="tiles ${m.podium ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
 }
 
 function duelView(m) {
@@ -1161,7 +1189,7 @@ function togglePick(k) {
   if (L.picks.has(k)) L.picks.delete(k);
   else {
     if (needPicks(m) === 1) L.picks.clear();
-    else if (L.picks.size >= needPicks(m)) return toast(`Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
+    else if (L.picks.size >= needPicks(m)) return toast(m.podium ? 'Ton podium est complet : reclique sur un son pour le retirer' : `Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
     L.picks.add(k);
   }
   sendDraft();
@@ -1175,7 +1203,7 @@ function togglePick(k) {
 
 async function submitVote() {
   const m = S.match;
-  if (L.picks.size !== needPicks(m)) return toast(`Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
+  if (L.picks.size !== needPicks(m)) return toast(m.podium ? `Classe ${needPicks(m)} sons` : `Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
   L.submitted = true;
   updateDynamic();
   const r = await call('vote', { matchId: m.id, picks: [...L.picks] });
@@ -1201,10 +1229,21 @@ function updateDynamic() {
   if (v) v.innerHTML = S.players.filter((p) => p.connected).map((p) =>
     `<div class="voter ${m.voted.includes(p.id) ? 'done' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' a voté' : ''}">${initial(p.name)}</div>`).join('');
   $app.querySelectorAll('.tile[data-pick]').forEach((el) => el.classList.toggle('sel', L.picks.has(el.dataset.key)));
+  if (m.podium && m.status === 'voting') {
+    // médailles 1, 2, 3 dans l'ordre des clics
+    const order = [...L.picks];
+    $app.querySelectorAll('[data-check]').forEach((el) => {
+      const i = order.indexOf(el.dataset.check);
+      el.textContent = i >= 0 ? String(i + 1) : '';
+      el.dataset.rank = i >= 0 ? String(i + 1) : '';
+    });
+  }
   const duel = S.round.stage === 'duel';
   const pc = document.getElementById('pickCount');
   if (pc) pc.innerHTML = duel
     ? (L.submitted ? 'Vote envoyé. Tu peux encore changer d’avis.' : 'Clique sur ton son préféré. Survole pour réécouter.')
+    : m.podium
+    ? `${L.picks.size}/${needPicks(m)}<small>${L.picks.size >= needPicks(m) ? 'Podium complet' : `Choisis ton ${RANK_TXT[L.picks.size]}`}</small>`
     : `${L.picks.size}/${needPicks(m)}<small class="hover-hint">Survole un son pour le réécouter</small>`;
   const sub = document.getElementById('submit');
   if (sub) {
@@ -1223,8 +1262,10 @@ function updateDynamic() {
     const picks = m.picks || {};
     $app.querySelectorAll('[data-pickers]').forEach((el) => {
       const k = el.dataset.pickers;
-      el.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) =>
-        `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}</i>`).join('');
+      el.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) => {
+        const rk = m.podium ? `<sup>${(picks[p.id] || []).indexOf(k) + 1}</sup>` : '';
+        return `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}${rk}</i>`;
+      }).join('');
     });
     $app.querySelectorAll('.side[data-key]').forEach((el) => {
       let box = el.querySelector('.pickers');
@@ -1288,10 +1329,10 @@ function renderEnd() {
   </section>
   ${bracketView()}`;
   document.getElementById('share').onclick = shareImage;
-  document.getElementById('replay2').onclick = () => (Player.curKey ? Player.stop() : Player.play(c.key, 30000));
+  document.getElementById('replay2').onclick = () => (Player.curKey ? Player.stop() : Player.play(c.key, 30000, null, 0));
   const again = document.getElementById('again');
   if (again) again.onclick = () => call('lobby');
-  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); Player.play(c.key, 30000); }
+  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); Player.play(c.key, 30000, null, 0); }
 }
 
 function confetti() {
@@ -1335,81 +1376,150 @@ function fitText(ctx, text, max, size, font) {
   while (ctx.measureText(t).width > max && t.length > 3) t = t.slice(0, -2);
   return t === text ? t : t + '…';
 }
+// Sujet du tournoi pour l'image : l'artiste (ou le tournoi tout prêt) mis en avant en haut
+const mainArtist = (a) => (a || '').split(/,| feat\.? | ft\.? | & | x | avec /i)[0].trim();
+function tourneySubject() {
+  const pre = S.preset && S.preset.name;
+  if (pre && /^Bracket du jour : /.test(pre)) return { kicker: 'Bracket du jour', title: pre.replace(/^Bracket du jour : /, ''), artist: pre.replace(/^Bracket du jour : /, '') };
+  const counts = new Map();
+  for (const x of S.reveal) { const a = mainArtist(x.artist); counts.set(a, (counts.get(a) || 0) + 1); }
+  const [top, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  if (top && n >= S.reveal.length * 0.5) return { kicker: pre ? pre : 'Le classement', title: top, artist: top };
+  if (pre) return { kicker: 'Tournoi', title: pre, artist: null };
+  if (!S.solo) return { kicker: 'Le classement de', title: S.players.map((p) => p.name).join(' & '), artist: null, byTitle: true };
+  return { kicker: 'Mon classement', title: 'Mon top 10', artist: null, byTitle: true };
+}
+function wrapLines(ctx, text, max, maxLines) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width <= max || !cur) cur = t;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const keep = lines.slice(0, maxLines);
+    let last = keep[maxLines - 1] + ' ' + lines.slice(maxLines).join(' ');
+    while (ctx.measureText(last + '…').width > max && last.length > 3) last = last.slice(0, -1);
+    keep[maxLines - 1] = last.trim() + '…';
+    return keep;
+  }
+  return lines.map((l) => { let t = l; while (ctx.measureText(t).width > max && t.length > 3) t = t.slice(0, -1); return t === l ? t : t + '…'; });
+}
+async function drawCover(ctx, url, x, y, size, r) {
+  const im = await loadImg(url);
+  ctx.save(); roundRect(ctx, x, y, size, size, r); ctx.clip();
+  ctx.fillStyle = '#222'; ctx.fillRect(x, y, size, size);
+  if (im) ctx.drawImage(im, x, y, size, size);
+  ctx.restore();
+}
 async function shareImage() {
   const btn = document.getElementById('share');
   btn.disabled = true;
   try {
     await document.fonts.ready;
-    const W = 1080, H = 1350;
+    const W = 1080, H = 1350, X = 72;
+    const FONT = '"Bricolage Grotesque", sans-serif';
+    const RANK_C = ['#ffd166', '#e4e8ef', '#e0975a'];
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#000'); g.addColorStop(1, '#000');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    const bg = await loadImg(S.champion.cover);
-    if (bg) {
-      ctx.save(); ctx.filter = 'blur(80px) saturate(1.6) brightness(0.7)';
-      ctx.drawImage(bg, -200, -200, W + 400, H + 400); ctx.restore();
-      const sh = ctx.createLinearGradient(0, 0, 0, H);
-      sh.addColorStop(0, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,.85)');
-      ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff';
-    ctx.font = '900 46px "Bricolage Grotesque", sans-serif';
-    ctx.fillText('hitclash', W / 2, 92);
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '700 30px "Bricolage Grotesque", sans-serif';
-    ctx.fillText(S.solo ? 'Mon son numéro un' : 'Notre son numéro un', W / 2, 160);
-
     const c = S.champion;
-    const cover = await loadImg(c.cover);
-    const cs = 600, cx = (W - cs) / 2, cy = 200;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 90;
-    roundRect(ctx, cx, cy, cs, cs, 14); ctx.fillStyle = '#222'; ctx.fill();
-    ctx.restore();
-    ctx.save(); roundRect(ctx, cx, cy, cs, cs, 14); ctx.clip();
-    if (cover) ctx.drawImage(cover, cx, cy, cs, cs);
-    ctx.restore();
+    const subj = tourneySubject();
 
+    // Fond : la pochette du vainqueur, floutée et assombrie
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const bg = await loadImg(c.cover);
+    if (bg) {
+      ctx.save(); ctx.filter = 'blur(90px) saturate(1.7) brightness(0.75)';
+      ctx.drawImage(bg, -250, -250, W + 500, H + 500); ctx.restore();
+    }
+    const sh = ctx.createLinearGradient(0, 0, 0, H);
+    sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(0.45, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,.9)');
+    ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+
+    // En-tête : marque + nombre de sons
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+    ctx.font = `900 34px ${FONT}`;
+    ctx.fillText('hitclash', X, 92);
+    ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.6)';
+    ctx.font = `600 24px ${FONT}`;
+    ctx.fillText(`${S.stats.poolSize} sons en compétition`, W - X, 90);
+
+    // L'artiste / le tournoi, en très grand
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd166';
+    ctx.font = `700 28px ${FONT}`;
+    ctx.fillText(subj.kicker, X, 178);
     ctx.fillStyle = '#fff';
-    ctx.fillText(fitText(ctx, c.title, 940, 54, '900'), W / 2, 890);
+    ctx.font = `900 120px ${FONT}`;
+    let size = 132;
+    do { size -= 6; ctx.font = `900 ${size}px ${FONT}`; } while (ctx.measureText(subj.title).width > W - 2 * X && size > 54);
+    ctx.fillText(fitText(ctx, subj.title, W - 2 * X, size, '900'), X - 4, 178 + size * 0.95);
+    let y = 178 + size * 0.95 + 46;
     ctx.fillStyle = 'rgba(255,255,255,.62)';
-    ctx.font = '500 34px "Bricolage Grotesque", sans-serif';
-    ctx.fillText(c.artist.length > 50 ? c.artist.slice(0, 48) + '…' : c.artist, W / 2, 945);
+    ctx.font = `500 26px ${FONT}`;
+    ctx.fillText(subj.byTitle ? `Le tournoi de playlists, ${S.stats.poolSize} sons` : S.solo ? 'Tournoi solo' : 'Classé par ' + S.players.map((p) => p.name).join(', '), X, y);
 
-    // Demi-finalistes
-    const semis = S.bracket.find((r) => r.duels.length === 2);
-    if (semis) {
-      const four = semis.duels.flatMap((d) => [d.a, d.b]).filter((s) => s.key !== c.key).slice(0, 3);
-      ctx.fillStyle = 'rgba(255,255,255,.62)';
-      ctx.font = '700 22px "Bricolage Grotesque", sans-serif';
-      ctx.fillText('Juste derrière', W / 2, 1025);
-      const sz = 150, gap = 40, x0 = (W - (sz * 3 + gap * 2)) / 2;
-      for (let i = 0; i < four.length; i++) {
-        const im = await loadImg(four[i].cover);
-        const x = x0 + i * (sz + gap);
-        ctx.save(); roundRect(ctx, x, 1050, sz, sz, 8); ctx.clip();
-        ctx.fillStyle = '#222'; ctx.fillRect(x, 1050, sz, sz);
-        if (im) ctx.drawImage(im, x, 1050, sz, sz);
-        ctx.restore();
-        ctx.fillStyle = '#fff';
-        ctx.font = '600 20px "Bricolage Grotesque", sans-serif';
-        let t = four[i].title; while (ctx.measureText(t).width > sz + 30 && t.length > 3) t = t.slice(0, -2);
-        ctx.fillText(t === four[i].title ? t : t + '…', x + sz / 2, 1235);
+    // Numéro 1 : grande pochette + gros chiffre
+    y += 40;
+    const cs = 380;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 70; ctx.shadowOffsetY = 20;
+    roundRect(ctx, X, y, cs, cs, 14); ctx.fillStyle = '#222'; ctx.fill(); ctx.restore();
+    await drawCover(ctx, c.cover, X, y, cs, 14);
+    const tx = X + cs + 44, tw = W - X - tx;
+    ctx.fillStyle = RANK_C[0];
+    ctx.font = `900 190px ${FONT}`;
+    ctx.fillText('1', tx - 8, y + 160);
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 54px ${FONT}`;
+    const tl = wrapLines(ctx, c.title, tw, 3);
+    tl.forEach((l, i) => ctx.fillText(l, tx, y + 238 + i * 58));
+    if (!subj.artist || mainArtist(c.artist) !== subj.artist) {
+      ctx.fillStyle = 'rgba(255,255,255,.65)';
+      ctx.font = `500 28px ${FONT}`;
+      ctx.fillText(fitText(ctx, c.artist, tw, 28, '500'), tx, y + 238 + tl.length * 58 + 10);
+    }
+
+    // De 2 à 11 : deux colonnes numérotées
+    const rest = S.reveal.slice(1, 11);
+    const top0 = y + cs + 56, rowH = (H - 70 - top0) / 5, colW = (W - 2 * X - 40) / 2;
+    for (let i = 0; i < rest.length; i++) {
+      const s = rest[i];
+      const col = i < 5 ? 0 : 1, row = i % 5;
+      const x = X + col * (colW + 40), ry = top0 + row * rowH;
+      const cov = Math.min(84, rowH - 14);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = RANK_C[s.rank - 1] || 'rgba(255,255,255,.85)';
+      ctx.font = `900 44px ${FONT}`;
+      ctx.fillText(String(s.rank), x + 54, ry + cov / 2 + 16);
+      ctx.textAlign = 'left';
+      await drawCover(ctx, s.cover, x + 70, ry, cov, 8);
+      const lx = x + 70 + cov + 18, lw = colW - (70 + cov + 18);
+      const showArtist = !subj.artist || mainArtist(s.artist) !== subj.artist;
+      ctx.fillStyle = '#fff';
+      ctx.font = `700 26px ${FONT}`;
+      ctx.fillText(fitText(ctx, s.title, lw, 26, '700'), lx, ry + cov / 2 + (showArtist ? -2 : 9));
+      if (showArtist) {
+        ctx.fillStyle = 'rgba(255,255,255,.55)';
+        ctx.font = `500 20px ${FONT}`;
+        ctx.fillText(fitText(ctx, s.artist, lw, 20, '500'), lx, ry + cov / 2 + 28);
       }
     }
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
-    ctx.font = '500 24px "Bricolage Grotesque", sans-serif';
-    const names = S.players.map((p) => p.name).join(' · ');
-    ctx.fillText(`${S.solo ? 'Tournoi solo' : names}, ${S.stats.poolSize} sons en compétition`, W / 2, 1305);
+
+    // Pied de page
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,.45)';
+    ctx.font = `500 22px ${FONT}`;
+    ctx.fillText('hitclash.onrender.com', W / 2, H - 30);
 
     const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
     const file = new File([blob], 'hitclash-vainqueur.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(hover: none)').matches) {
-      await navigator.share({ files: [file], title: 'Hitclash', text: `Notre son n°1 : ${c.title}` }).catch(() => {});
+      await navigator.share({ files: [file], title: 'Hitclash', text: `${subj.title} : notre n°1, ${c.title}` }).catch(() => {});
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

@@ -16,6 +16,7 @@ const GRACE_MS = 2500 * F; // quand tout le monde a voté : quelques secondes po
 const RESULT_MS_SOLO = 2200 * F;
 const RESULT_MS_DUEL = 4000 * F;
 const REVEAL_MS = 5000 * F; // chaque son joue 5 s pendant le défilement (synchronisé pour tous)
+const REVEAL_MS_KNOWN = 3000 * F; // à partir de la 2e manche on connaît déjà les sons : défilement plus rapide
 
 // Registre audio global : clé du son -> infos pour retrouver l'extrait
 const audioRegistry = new Map();
@@ -40,17 +41,18 @@ function roundName(n, stage) {
   return { 16: 'Huitièmes de finale', 8: 'Quarts de finale', 4: 'Demi-finales', 2: 'Finale' }[n] || `Tour à ${n}`;
 }
 
-// Déroulé du tournoi selon le nombre de sons : des tours qui varient pour ne pas répéter
-// toujours « 8 sons, on en garde 4 ». Exemple pour 64 sons :
-// 8 poules (8 → 4), 4 poules serrées (8 → 2), puis quarts, demies, finale en duels.
+// Déroulé du tournoi : on garde toujours au moins la moitié des sons (jamais frustrant).
+// Exemple pour 64 sons : Poules 64 → 32, Poules 32 → 16, Podium 16 → 8, puis quarts, demies, finale.
 function planFor(n) {
   // Règle anti-frustration : on ne garde JAMAIS moins de la moitié d'un groupe.
   // Poules de 8 → 4 qualifiés, puis carrés de 4 → 2, puis les duels.
   const plan = [];
   while (n > BRACKET) {
     const size = n === 16 ? 4 : 8, keep = size / 2;
-    const label = size === 4 ? 'Carrés' : 'Poules';
-    plan.push({ stage: 'group', size, keep, label, count: n, after: n / 2 });
+    // groupes de 4 : « Podium », on classe les sons au lieu d'en choisir (nouvelle mécanique avant les duels)
+    const podium = size === 4;
+    const label = podium ? 'Podium' : 'Poules';
+    plan.push({ stage: 'group', size, keep, label, podium, count: n, after: n / 2 });
     n = n / 2;
   }
   while (n > 1) {
@@ -59,6 +61,9 @@ function planFor(n) {
   }
   return plan;
 }
+
+// Podium : nombre de sons à classer (tous sauf le dernier, qui est implicite)
+const podiumNeed = (m) => Math.max(1, m.candidates.length - 1);
 
 class Room {
   constructor(code, { solo = false } = {}, emit) {
@@ -340,7 +345,9 @@ class Room {
       index: this.rounds.length,
       total: this.plan.length,
       title: this.rounds[this.rounds.length - 1].name,
-      text: this.stage === 'group'
+      text: step.podium
+        ? `${this.matches.length} podiums de 4 sons. Pas de défilement, vous les connaissez déjà : classez-les de 1 à 3. Les 2 sons qui ont le plus de points passent en quarts.`
+        : this.stage === 'group'
         ? `${this.matches.length} ${step.size === 4 ? 'carrés' : 'poules'} de ${step.size} sons : on en garde ${step.keep} à chaque fois. ${n} sons → ${(n / step.size) * step.keep} sons.`
         : n === 2 ? 'Le dernier duel. Un seul son va gagner.' : `${this.matches.length} duels : un seul son passe à chaque fois.`,
       first: this.rounds.length === 1,
@@ -365,11 +372,18 @@ class Room {
       winners: [],
       losers: [],
       saved: [],
+      podium: !!this.step.podium,
       status: 'reveal',
       revealIdx: 0,
       revealEnds: 0,
       resultEnds: 0,
     };
+    if (this.match.podium) {
+      // Podium : les 4 sons apparaissent d'un coup, on vote directement
+      clearTimeout(this.timer);
+      this.match.status = 'voting';
+      return this.emit(this);
+    }
     this.startReveal(0);
   }
 
@@ -378,9 +392,10 @@ class Room {
     const m = this.match;
     clearTimeout(this.timer);
     m.revealIdx = idx;
-    m.revealEnds = Date.now() + REVEAL_MS;
+    const ms = this.rounds.length > 1 ? REVEAL_MS_KNOWN : REVEAL_MS;
+    m.revealEnds = Date.now() + ms;
     this.emit(this);
-    this.timer = setTimeout(() => this.nextReveal(), REVEAL_MS);
+    this.timer = setTimeout(() => this.nextReveal(), ms);
   }
 
   nextReveal() {
@@ -413,8 +428,14 @@ class Room {
     if (!Array.isArray(picks)) return;
     const uniq = [...new Set(picks)].filter((k) => m.candidates.includes(k) && (m.tiebreak || !m.saved.includes(k)));
     // un son qualifié par un joker n'a plus besoin de votes : il reste une place de moins à choisir
-    const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
-    if (uniq.length < need || uniq.length > m.slots) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
+    if (m.podium) {
+      // Podium : un classement ordonné (1er, 2e, 3e…), le dernier est implicite
+      const n = podiumNeed(m);
+      if (uniq.length !== n) throw new Error(`Classe ${n} son${n > 1 ? 's' : ''}`);
+    } else {
+      const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
+      if (uniq.length < need || uniq.length > m.slots) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
+    }
     m.votes[pid] = uniq;
     m.drafts[pid] = uniq;
     this.checkAllVoted();
@@ -474,15 +495,17 @@ class Room {
     }
     const count = {};
     for (const k of m.candidates) count[k] = 0;
+    // Podium : 1er = 3 pts, 2e = 2 pts, 3e = 1 pt (le dernier 0). Sinon : 1 voix par son choisi.
+    const ptsFor = (picks, i) => (m.podium ? picks.length - i : 1);
     for (const [pid, picks] of Object.entries(m.votes)) {
       if (!this.players.get(pid)?.connected) continue;
-      for (const k of picks) count[k]++;
+      picks.forEach((k, i) => { if (k in count) count[k] += ptsFor(picks, i); });
     }
     if (!m.tiebreak) {
       for (const k of m.keys) m.tally[k] = 0;
       for (const [pid, picks] of Object.entries(m.votes)) {
         if (!this.players.get(pid)?.connected) continue;
-        for (const k of picks) m.tally[k] = (m.tally[k] || 0) + 1;
+        picks.forEach((k, i) => { m.tally[k] = (m.tally[k] || 0) + ptsFor(picks, i); });
       }
     }
     else for (const k of m.candidates) m.tally[k] = (m.tally[k] || 0) + count[k] / 10;
@@ -531,7 +554,7 @@ class Room {
   canJoker(pid, key) {
     const m = this.match;
     const p = this.players.get(pid);
-    if (!m || !p || this.solo || !p.joker || this.stage !== 'group') return false;
+    if (!m || !p || this.solo || !p.joker || this.stage !== 'group' || m.podium) return false;
     if (m.status !== 'voting' || m.tiebreak || !m.keys.includes(key) || m.saved.includes(key)) return false;
     if (m.saved.length >= m.keep - 1) return false; // le vote doit toujours compter
     return this.preset ? true : this.pool.get(key).owners.includes(pid);
@@ -654,6 +677,7 @@ class Room {
         candidates: m.candidates,
         slots: m.slots,
         tiebreak: m.tiebreak,
+        podium: m.podium,
         status: m.status,
         revealIdx: m.revealIdx,
         revealMs: m.status === 'reveal' ? Math.max(0, m.revealEnds - Date.now()) : 0,

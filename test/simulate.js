@@ -23,7 +23,7 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
   const st = await call(clients[0].s, 'start', {});
   if (st.error) throw new Error(st.error);
 
-  let matches = 0, ties = 0, jokers = 0;
+  let matches = 0, ties = 0, jokers = 0, podiums = 0;
   const seenRounds = new Set();
   const t0 = Date.now();
   while (Date.now() - t0 < 120000) {
@@ -33,7 +33,7 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
     if (s0.phase === 'end') {
       console.log('FIN ✔ champion:', s0.champion.title, '| scores:', s0.scores.map((x) => x.name + '=' + x.score).join(' '));
       console.log('tours:', [...seenRounds].join(' → '));
-      console.log(`matchs: ${matches}, égalités revotées: ${ties}, jokers: ${jokers}, révélation: ${s0.reveal.length} sons, tableau: ${s0.bracket.map((r) => r.duels.length).join('/')}`);
+      console.log(`matchs: ${matches}, égalités revotées: ${ties}, jokers: ${jokers}, podiums votés: ${podiums}, révélation: ${s0.reveal.length} sons, tableau: ${s0.bracket.map((r) => r.duels.length).join('/')}`);
       clients.forEach((c) => c.s.close());
       process.exit(0);
     }
@@ -54,7 +54,8 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
         }
         const M = c.state.match;
         const saved = M.tiebreak ? [] : M.saved || [];
-        const need = M.tiebreak ? M.slots : M.keep - saved.length;
+        const need = M.podium ? Math.max(1, M.candidates.length - 1) : M.tiebreak ? M.slots : M.keep - saved.length;
+        if (M.podium && c === clients[0]) podiums++;
         const picks = [...M.candidates].filter((k) => !saved.includes(k)).sort(() => Math.random() - 0.5).slice(0, need);
         const r = await call(c.s, 'vote', { matchId: m.id, picks });
         if (r && r.error && !/terminé/.test(r.error)) throw new Error('vote: ' + r.error);
