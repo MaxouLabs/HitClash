@@ -176,8 +176,7 @@ function showUnlock() {
   u.classList.remove('hidden');
   u.querySelector('button').onclick = () => {
     u.classList.add('hidden');
-    if (L.stage === 'reel') playReel();
-    else if (L.duelAuto) playDuelIntro();
+    if (L.stage === 'reel' && S && S.match) Player.play(S.match.songs[L.reelIdx].key, 5000);
   };
 }
 
@@ -372,7 +371,7 @@ function renderLobby() {
         ${S.players.map((p) => `
           <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
             <span class="swatch"></span>
-            <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">hôte</span>' : ''}
+            <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">maître du jeu</span>' : ''}
             <span class="n">${p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
           </li>`).join('')}
       </ul>
@@ -406,14 +405,14 @@ function renderLobby() {
               <b>${SIZE_INFO[k].label}</b><span>${n} sons, ${SIZE_INFO[k].time}</span>
             </button>`).join('')}
         </div>
-        <p class="help">${total} sons ajoutés en tout${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}. Chaque joueur fournit la même part.${host ? '' : " C'est l'hôte qui choisit."}</p>
+        <p class="help">${total} sons ajoutés en tout${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}. Chaque joueur fournit la même part.${host ? '' : " C'est le maître du jeu qui choisit."}</p>
       </div>
 
       <div class="start-zone">
         ${host
           ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>Lancer le tournoi</button>
              <span class="dim">${!enough ? 'Il faut au moins un autre joueur.' : !ready ? 'Chaque joueur doit ajouter une playlist.' : ''}</span>`
-          : `<span class="dim">L'hôte lancera le tournoi quand tout le monde sera prêt.</span>`}
+          : `<span class="dim">Le maître du jeu lancera le tournoi quand tout le monde sera prêt.</span>`}
       </div>
     </div>
   </section>`;
@@ -481,26 +480,31 @@ function renderGame() {
   const duel = S.round.stage === 'duel';
   const key = m.id + (m.tiebreak ? '-t' : '');
   if (L.matchKey !== key) {
-    const newMatch = !L.matchKey || !L.matchKey.startsWith(m.id);
     L.matchKey = key;
     L.picks = new Set(m.myVote || []);
     L.submitted = !!m.myVote;
-    L.duelAuto = false;
+    L.revealShown = null;
     Timeline.stop();
-    if (newMatch && !m.tiebreak && !m.myVote && !duel) {
+  }
+  // Défilement synchronisé : c'est le serveur (et le maître du jeu) qui décide du son affiché
+  if (m.status === 'reveal') {
+    const tag = key + ':' + m.revealIdx;
+    if (L.revealShown !== tag) {
+      L.revealShown = tag;
       L.stage = 'reel';
-      L.reelIdx = 0;
-      Player.preload(m.songs.slice(0, 3).map((s) => s.key));
-      setTimeout(playReel, 350);
-    } else {
-      L.stage = 'vote';
-      Player.stop();
-      if (duel && newMatch && !m.myVote) { L.duelAuto = true; setTimeout(playDuelIntro, 400); }
+      L.reelIdx = m.revealIdx;
+      const s = m.songs[m.revealIdx];
+      Player.preload(m.songs.slice(m.revealIdx + 1, m.revealIdx + 3).map((x) => x.key));
+      Timeline.run(m.revealMs);
+      Player.play(s.key, m.revealMs);
     }
+  } else if (m.status === 'voting' && L.stage !== 'vote') {
+    L.stage = 'vote';
+    Player.stop();
+    Timeline.stop();
   }
   if (m.status === 'result' && L.stage !== 'result') {
     L.stage = 'result';
-    L.duelAuto = false;
     Player.stop();
     Timeline.stop();
   }
@@ -551,15 +555,17 @@ function reelView(m) {
   }).join('');
   return `
   <div class="tiles">${slots}</div>
-  <div class="spotlight" id="spot" title="Son suivant">
+  <div class="spotlight ${isHost() ? '' : 'passive'}" id="spot">
     <div class="spot-inner">
       <img class="spot-cover" src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />
       <div class="idx">${L.reelIdx + 1} sur ${m.songs.length}</div>
       <h1 class="${short ? 'mega' : 'big'} spot-title">${h(s.title)}</h1>
       <p class="spot-artist">${h(s.artist)}</p>
     </div>
-    <p class="spot-hint">Clique n'importe où pour passer au son suivant</p>
-    <button class="pill spot-vote" id="toVote">Passer au vote</button>
+    ${isHost()
+      ? `<p class="spot-hint">${S.solo ? '' : 'Tu es le maître du jeu. '}Clique n'importe où pour passer au son suivant</p>
+         <button class="pill spot-vote" id="toVote">Passer au vote</button>`
+      : `<p class="spot-hint">${h((playerById(S.hostId) || {}).name || 'Le maître du jeu')} fait défiler les sons</p>`}
   </div>`;
 }
 
@@ -666,14 +672,14 @@ function bindGame(m) {
       if (e.target.closest('#toVote')) return;
       nextReel();
     };
-    document.getElementById('toVote').onclick = goVote;
+    const tv = document.getElementById('toVote');
+    if (tv) tv.onclick = goVote;
     return;
   }
   $app.querySelectorAll('[data-key]').forEach((el) => {
     const k = el.dataset.key;
     el.addEventListener('mouseenter', () => {
       if (!canHover()) return;
-      L.duelAuto = false;
       Player.play(k);
       if (el.dataset.cover) Backdrop.set(el.dataset.cover);
     });
@@ -700,14 +706,6 @@ function bindGame(m) {
   const sub = document.getElementById('submit');
   if (sub) sub.onclick = submitVote;
   if (L.stage === 'result') runResultLine();
-}
-
-// Duel : on fait écouter A puis B (5 s chacun), puis on attend le vote
-function playDuelIntro(step = 0) {
-  const m = S && S.match;
-  if (!m || !L.duelAuto || m.status !== 'voting' || step > 1) { L.duelAuto = false; Timeline.stop(); return; }
-  Timeline.run(REEL_MS);
-  Player.play(m.songs[step].key, REEL_MS, () => playDuelIntro(step + 1));
 }
 
 function togglePick(k) {
@@ -774,35 +772,21 @@ function updateDynamic() {
   }
 }
 
-// Défilement : chaque son joue 5 s puis on passe au suivant
-function playReel() {
-  const m = S && S.match;
-  if (!m || L.stage !== 'reel') return;
-  const s = m.songs[L.reelIdx];
-  Player.preload(m.songs.slice(L.reelIdx + 1, L.reelIdx + 3).map((x) => x.key));
-  Timeline.run(REEL_MS);
-  Player.play(s.key, REEL_MS, nextReel);
-}
+// Défilement : seul le maître du jeu fait avancer, pour que tout le monde réagisse en même temps
 function nextReel() {
-  const m = S.match;
-  if (L.stage !== 'reel') return;
-  if (L.reelIdx >= m.songs.length - 1) return goVote();
-  L.reelIdx++;
-  renderGame();
-  playReel();
+  if (L.stage !== 'reel' || !isHost()) return;
+  call('reveal', { action: 'next' });
 }
 function goVote() {
-  Player.stop();
-  Timeline.stop();
-  L.stage = 'vote';
-  renderGame();
+  if (!isHost()) return;
+  call('reveal', { action: 'vote' });
 }
 
 // Clavier : Espace ou flèche droite = son suivant, Entrée = valider
 document.addEventListener('keydown', (e) => {
   if (!S || S.phase !== 'playing' || e.target.tagName === 'INPUT') return;
   if (L.stage === 'reel' && (e.key === ' ' || e.key === 'ArrowRight')) { e.preventDefault(); nextReel(); }
-  else if (L.stage === 'vote' && e.key === 'Enter') submitVote();
+  else if (L.stage === 'vote' && e.key === 'Enter' && S.match.status === 'voting') submitVote();
 });
 
 // ---------- Fin ----------

@@ -14,6 +14,7 @@ const F = process.env.FAST === '1' ? 0.02 : 1; // accéléré pour les tests aut
 const RESULT_MS_GROUP = 6500 * F; // fenêtre de résultat (et de joker) en multi
 const RESULT_MS_SOLO = 2200 * F;
 const RESULT_MS_DUEL = 4000 * F;
+const REVEAL_MS = 5000 * F; // chaque son joue 5 s pendant le défilement (synchronisé pour tous)
 const JOKER_EXTRA_MS = 3500 * F;
 
 // Registre audio global : clé du son -> infos pour retrouver l'extrait
@@ -157,7 +158,7 @@ class Room {
 
   // ---------- Préparation de la partie ----------
   async start(byId) {
-    if (byId !== this.hostId) throw new Error("Seul l'hôte peut lancer la partie");
+    if (byId !== this.hostId) throw new Error("Seul le maître du jeu peut lancer la partie");
     if (this.phase !== 'lobby') return;
     const players = this.activePlayers();
     if (!this.solo && players.length < 2) throw new Error('Il faut au moins 2 joueurs (ou lance une partie solo)');
@@ -296,10 +297,45 @@ class Room {
       winners: [],
       losers: [],
       saved: [],
-      status: 'voting',
+      status: 'reveal',
+      revealIdx: 0,
+      revealEnds: 0,
       resultEnds: 0,
     };
+    this.startReveal(0);
+  }
+
+  // ---------- Défilement synchronisé : le maître du jeu mène, tout le monde voit le même son ----------
+  startReveal(idx) {
+    const m = this.match;
+    clearTimeout(this.timer);
+    m.revealIdx = idx;
+    m.revealEnds = Date.now() + REVEAL_MS;
     this.emit(this);
+    this.timer = setTimeout(() => this.nextReveal(), REVEAL_MS);
+  }
+
+  nextReveal() {
+    const m = this.match;
+    if (!m || m.status !== 'reveal') return;
+    if (m.revealIdx >= m.keys.length - 1) return this.openVote();
+    this.startReveal(m.revealIdx + 1);
+  }
+
+  openVote() {
+    const m = this.match;
+    if (!m || m.status !== 'reveal') return;
+    clearTimeout(this.timer);
+    m.status = 'voting';
+    this.emit(this);
+  }
+
+  hostReveal(pid, action) {
+    const m = this.match;
+    if (pid !== this.hostId) throw new Error('Seul le maître du jeu peut passer les sons');
+    if (!m || m.status !== 'reveal') return;
+    if (action === 'vote') this.openVote();
+    else this.nextReveal();
   }
 
   vote(pid, picks) {
@@ -488,6 +524,8 @@ class Room {
         slots: m.slots,
         tiebreak: m.tiebreak,
         status: m.status,
+        revealIdx: m.revealIdx,
+        revealMs: m.status === 'reveal' ? Math.max(0, m.revealEnds - Date.now()) : 0,
         voted: Object.keys(m.votes),
         myVote: m.votes[pid] || null,
       };

@@ -205,6 +205,7 @@ h1, h2, h3, p { margin: 0; }
   animation: spotIn 0.35s var(--ease);
 }
 @keyframes spotIn { from { opacity: 0; } }
+.spotlight.passive { cursor: default; }
 .spot-inner { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: min(92vw, 1000px); }
 .spot-cover { width: min(44vh, 72vw); aspect-ratio: 1; object-fit: cover; border-radius: 10px; box-shadow: 0 40px 110px -25px rgba(0,0,0,.95); animation: coverIn 0.5s var(--ease); }
 .spotlight .idx { margin-top: 26px; color: var(--dim); font-size: 17px; font-variant-numeric: tabular-nums; }

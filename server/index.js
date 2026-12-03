@@ -244,6 +244,12 @@ io.on('connection', (socket) => {
     ack && ack({ ok: true });
   }));
 
+  socket.on('reveal', safe(({ action }) => {
+    const r = room();
+    if (!r) return;
+    r.hostReveal(socket.data.pid, action === 'vote' ? 'vote' : 'next');
+  }));
+
   socket.on('joker', safe(({ key }, ack) => {
     const r = room();
     if (!r) return;
