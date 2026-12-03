@@ -47,12 +47,13 @@ function roundName(n, stage) {
 // - Ensuite, des carrés de 4 (on en garde 2) : entre des sons qu'on aime déjà, c'est bien plus simple à départager.
 // - Le dernier tour avant les duels est un Podium (on classe les 4), puis quarts, demies, finale.
 // Exemple 128 sons : Poules 128 → 64, Carrés 64 → 32, Carrés 32 → 16, Podium 16 → 8, puis les duels.
-function planFor(n) {
+function planFor(n, { podium: usePodium = true } = {}) {
   const plan = [];
   let round = 0;
   const bigPoules = n >= 256 ? 2 : 1; // avec 256 sons, deux tours de poules de 8 (sinon la partie serait trop longue)
   while (n > BRACKET) {
-    const podium = n === 16;
+    // Podium seulement à plusieurs : seul, classer un 3e ne sert à rien (seuls les 2 premiers passent)
+    const podium = usePodium && n === 16;
     const size = podium || round >= bigPoules ? 4 : 8, keep = size / 2;
     const label = podium ? 'Podium' : size === 4 ? 'Carrés' : 'Poules';
     plan.push({ stage: 'group', size, keep, label, podium, count: n, after: n / 2 });
@@ -333,7 +334,7 @@ class Room {
     this.roundKeys = keys;
     this.nextKeys = [];
     this.matchIndex = 0;
-    if (!this.plan) this.plan = planFor(keys.length);
+    if (!this.plan) this.plan = planFor(keys.length, { podium: !this.solo && this.activePlayers().length > 1 });
     const step = this.plan[this.rounds.length] || { stage: 'duel', size: 2, keep: 1, label: roundName(keys.length, 'duel') };
     this.step = step;
     this.stage = step.stage;
