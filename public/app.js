@@ -1061,7 +1061,7 @@ function tileView(s, m) {
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
       <span class="pickers" data-pickers="${h(s.key)}"></span>
-      <span class="mask-q">?</span>
+      <span class="mask-q"><b>?</b><small>Survole pour découvrir</small></span>
     </div>
     <div class="t ellipsis">${h(s.title)}</div>
     <div class="a ellipsis">${h(s.artist)}</div>
@@ -1151,6 +1151,8 @@ function bindGame(m) {
     const k = el.dataset.key;
     el.addEventListener('mouseenter', () => {
       if (!canHover() || !L.mouseMoved) return;
+      // vote envoyé ou résultat affiché : on ne rejoue plus les sons au survol
+      if (L.submitted || (S.match && S.match.status !== 'voting')) return;
       unmask(el);
       if (Player.curKey === k) return; // déjà en train de jouer : on ne relance pas
       Player.play(k);
@@ -1221,6 +1223,7 @@ async function submitVote() {
   const m = S.match;
   if (L.picks.size !== needPicks(m)) return toast(m.podium ? `Classe ${needPicks(m)} sons` : `Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
   L.submitted = true;
+  Player.stop();
   updateDynamic();
   const r = await call('vote', { matchId: m.id, picks: [...L.picks] });
   if (r.error) { L.submitted = false; toast(r.error, 'error'); updateDynamic(); }

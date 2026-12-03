@@ -108,6 +108,8 @@ class Room {
     this.champion = null;
     this.rounds = [];
     this.thirds = []; // 3es des podiums (repêchage)
+    this.podiumPairs = []; // [1er, 2e] de chaque podium
+    this.roundWinners = [];
     this.secondOf = {};
     this.quarterKeys = null;
     this.revancheFor = null;
@@ -341,6 +343,7 @@ class Room {
   startRound(keys) {
     this.roundKeys = keys;
     this.nextKeys = [];
+    this.roundWinners = [];
     this.matchIndex = 0;
     if (!this.plan) this.plan = planFor(keys.length);
     const step = this.plan[this.rounds.length] || { stage: 'duel', size: 2, keep: 1, label: roundName(keys.length, 'duel') };
@@ -614,11 +617,13 @@ class Room {
     }
     if (m.podium) {
       const byPts = (arr) => shuffle(arr).sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0));
-      const second = byPts(m.winners)[1];
+      const [first, second] = byPts(m.winners);
       const third = byPts(m.losers)[0];
       if (second && third) { this.thirds.push(third); this.secondOf[third] = second; }
+      if (first && second) this.podiumPairs.push([first, second]);
     }
     this.nextKeys.push(...m.winners);
+    this.roundWinners.push([...m.winners]);
     this.matchIndex++;
     if (this.matchIndex < this.matches.length) return this.startMatch();
 
@@ -626,7 +631,7 @@ class Room {
     if (step.podium && this.thirds.length < 2) this.plan = this.plan.filter((x) => !x.special);
     if (step.podium && this.thirds.length >= 2 && this.plan[this.rounds.length] && this.plan[this.rounds.length].special) {
       // Repêchage avant les quarts
-      this.quarterKeys = shuffle(this.nextKeys);
+      this.quarterKeys = this.seedQuarters();
       return this.startRound(shuffle(this.thirds));
     }
     if (step.special === 'repechage') {
@@ -644,8 +649,27 @@ class Room {
       return this.startRound(this.quarterKeys);
     }
     if (this.nextKeys.length === 1) return this.finish(this.nextKeys[0]);
-    const keys = this.stage === 'group' ? shuffle(this.nextKeys) : this.nextKeys;
+    const keys = this.stage === 'group' ? this.spread() : this.nextKeys;
     this.startRound(keys);
+  }
+
+  // Les sons qui se sont déjà affrontés dans un même groupe ne se retrouvent pas ensemble au tour suivant
+  // (sinon on refait le même vote) : on répartit les qualifiés de chaque groupe dans des groupes différents.
+  spread() {
+    const lists = shuffle(this.roundWinners.map((w) => shuffle(w)));
+    const out = [];
+    const depth = Math.max(...lists.map((l) => l.length));
+    for (let i = 0; i < depth; i++) for (const l of lists) if (l[i]) out.push(l[i]);
+    return out;
+  }
+
+  // Quarts après les podiums : chaque 1er affronte le 2e d'un autre podium, et les deux sons d'un même
+  // podium sont placés dans des moitiés de tableau opposées (ils ne peuvent se recroiser qu'en finale).
+  seedQuarters() {
+    const P = shuffle(this.podiumPairs);
+    if (P.length !== 4) return this.spread();
+    const [A, B, C, D] = P;
+    return [A[0], B[1], C[0], D[1], B[0], A[1], D[0], C[1]];
   }
 
   finish(key) {
