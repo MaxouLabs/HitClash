@@ -262,6 +262,19 @@ io.on('connection', (socket) => {
     ack && ack({ ok: true });
   }));
 
+  // sélection en cours (avant validation), visible par tous pour débattre
+  socket.on('pick', safe(({ matchId, picks }) => {
+    const r = room();
+    if (!r || !r.match || r.match.id !== matchId) return;
+    r.draft(socket.data.pid, picks);
+  }));
+
+  socket.on('unvote', safe(({ matchId }) => {
+    const r = room();
+    if (!r || !r.match || r.match.id !== matchId) return;
+    r.unvote(socket.data.pid);
+  }));
+
   socket.on('reveal', safe(({ action }) => {
     const r = room();
     if (!r) return;

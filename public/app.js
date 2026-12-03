@@ -597,7 +597,7 @@ function renderHome() {
 }
 
 // ---------- Salon ----------
-const SIZE_INFO = { courte: { label: 'Courte', time: 'env. 15 min' }, moyenne: { label: 'Moyenne', time: 'env. 30 min' }, longue: { label: 'Longue', time: 'env. 1 h' } };
+const SIZE_INFO = { courte: { label: 'Courte', time: 'env. 12 min' }, moyenne: { label: 'Moyenne', time: 'env. 22 min' }, longue: { label: 'Longue', time: 'env. 35 min' } };
 const SRC_ICON = { spotify: 'S', deezer: 'D', demo: '♪' };
 
 function renderLobby() {
@@ -820,7 +820,36 @@ function renderPrep() {
 }
 
 // ---------- Jeu ----------
+function renderIntro() {
+  const it = S.intro;
+  const sig = 'intro|' + it.index;
+  if (L.sig === sig) return;
+  L.sig = sig;
+  L.matchKey = null;
+  Player.stop();
+  Timeline.stop();
+  Backdrop.set(null);
+  $app.innerHTML = `
+  <section class="intro">
+    <p class="intro-step">${it.first ? 'C\u2019est parti' : 'Étape suivante'} · ${it.index} sur ${it.total}</p>
+    <h1 class="mega intro-title">${h(it.title.replace(' · ', ', '))}</h1>
+    <p class="lede intro-text">${h(it.text)}</p>
+    ${planView()}
+  </section>`;
+}
+
+// Le déroulé du tournoi, étape par étape : où on en est et ce qui reste
+function planView(compact) {
+  if (!S.plan) return '';
+  const cur = S.roundIndex;
+  return `<ol class="plan ${compact ? 'compact' : ''}">${S.plan.map((x, i) => `
+    <li class="${i < cur ? 'done' : i === cur ? 'now' : ''}">
+      <b>${h(x.label)}</b><span>${x.count} → ${x.after}</span>
+    </li>`).join('')}</ol>`;
+}
+
 function renderGame() {
+  if (S.intro) return renderIntro();
   const m = S.match;
   if (!m) return;
   const duel = S.round.stage === 'duel';
@@ -865,9 +894,10 @@ function renderGame() {
   L.sig = sig;
 
   const r = S.round;
+  const kind = m.songs.length === 4 ? 'Carré' : 'Poule';
   const sub = duel
-    ? `Duel ${r.matchIndex + 1} sur ${r.matchCount}`
-    : `Poule ${r.matchIndex + 1} sur ${r.matchCount}. On en garde ${m.keep} sur ${m.songs.length}.`;
+    ? `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`
+    : `${kind} ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
 
   let body;
   if (L.stage === 'reel') body = reelView(m);
@@ -876,14 +906,15 @@ function renderGame() {
 
   $app.innerHTML = `
   <div class="hud">
-    <div><div class="round">${h(r.name.replace('Poules · ', 'Poules, '))}</div><div class="sub">${sub}</div></div>
+    <div><div class="round">${h(r.name.replace(' · ', ', '))}</div><div class="sub">${sub}</div>${planView(true)}</div>
     <div class="right">
-      ${!S.solo && r.stage === 'group' ? `<span class="joker ${S.myJoker ? '' : 'used'}" title="Sauve un de tes sons éliminés, une fois par partie">Joker ${S.myJoker ? 'disponible' : 'utilisé'}</span>` : ''}
+      ${!S.solo && r.stage === 'group' ? `<span class="joker ${S.myJoker ? '' : 'used'}" title="Qualifie directement un son, une fois par partie">Joker ${S.myJoker ? 'disponible' : 'utilisé'}</span>` : ''}
       ${S.solo ? '' : `<div class="voters" id="voters"></div>`}
     </div>
   </div>
   ${body}
   ${S.bracket && duel ? bracketView() : ''}`;
+  L.mouseMoved = false;
   bindGame(m);
   updateDynamic();
 }
@@ -992,6 +1023,7 @@ function tileView(s, m) {
       ${corner}
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
+      <span class="pickers" data-pickers="${h(s.key)}"></span>
     </div>
     <div class="t ellipsis">${h(s.title)}</div>
     <div class="a ellipsis">${h(s.artist)}</div>
@@ -1060,6 +1092,9 @@ function bracketView() {
 }
 
 const canHover = () => matchMedia('(hover: hover)').matches;
+// après un rafraîchissement de l'écran, la souris « entre » dans un son sans avoir bougé :
+// on ne rejoue le son que si la souris a vraiment bougé depuis
+document.addEventListener('mousemove', () => { L.mouseMoved = true; }, { passive: true });
 
 function bindGame(m) {
   if (L.stage === 'reel') {
@@ -1074,7 +1109,8 @@ function bindGame(m) {
   $app.querySelectorAll('[data-key]').forEach((el) => {
     const k = el.dataset.key;
     el.addEventListener('mouseenter', () => {
-      if (!canHover()) return;
+      if (!canHover() || !L.mouseMoved) return;
+      if (Player.curKey === k) return; // déjà en train de jouer : on ne relance pas
       Player.play(k);
       if (el.dataset.cover) Backdrop.set(el.dataset.cover);
     });
@@ -1110,15 +1146,25 @@ function bindGame(m) {
   if (L.stage === 'result') runResultLine();
 }
 
+function sendDraft() {
+  clearTimeout(L.draftT);
+  L.draftT = setTimeout(() => { if (S && S.match) call('pick', { matchId: S.match.id, picks: [...L.picks] }); }, 120);
+}
+
 function togglePick(k) {
   const m = S.match;
-  if (L.submitted) L.submitted = false; // on modifie son vote
+  if (L.submitted) {
+    // on modifie son vote : il est vraiment retiré côté serveur (sinon le résultat partirait quand même)
+    L.submitted = false;
+    call('unvote', { matchId: m.id });
+  }
   if (L.picks.has(k)) L.picks.delete(k);
   else {
     if (needPicks(m) === 1) L.picks.clear();
     else if (L.picks.size >= needPicks(m)) return toast(`Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
     L.picks.add(k);
   }
+  sendDraft();
   // Duel : un clic suffit pour voter
   if (S.round.stage === 'duel' && m.slots === 1 && L.picks.size === 1) {
     $app.querySelectorAll('.side[data-pick]').forEach((el) => el.classList.toggle('sel', L.picks.has(el.dataset.key)));
@@ -1168,9 +1214,25 @@ function updateDynamic() {
   const w = document.getElementById('waiting');
   if (w) {
     const active = S.players.filter((p) => p.connected).length;
-    w.textContent = m.status === 'voting' && L.submitted && !S.solo
-      ? `En attente des autres, ${m.voted.length} vote${m.voted.length > 1 ? 's' : ''} sur ${active}.`
-      : '';
+    w.textContent = m.status !== 'voting' || S.solo ? ''
+      : m.closingMs ? `Tout le monde a validé : résultat dans quelques secondes. Clique sur un son pour changer d'avis.`
+      : L.submitted ? `En attente des autres, ${m.voted.length} vote${m.voted.length > 1 ? 's' : ''} sur ${active}. Tu peux encore changer d'avis.` : '';
+  }
+  // pastilles des joueurs sur les sons qu'ils choisissent (même avant de valider)
+  if (!S.solo && m.status === 'voting') {
+    const picks = m.picks || {};
+    $app.querySelectorAll('[data-pickers]').forEach((el) => {
+      const k = el.dataset.pickers;
+      el.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) =>
+        `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}</i>`).join('');
+    });
+    $app.querySelectorAll('.side[data-key]').forEach((el) => {
+      let box = el.querySelector('.pickers');
+      if (!box) { box = document.createElement('span'); box.className = 'pickers side-pickers'; el.querySelector('.art').appendChild(box); }
+      const k = el.dataset.key;
+      box.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) =>
+        `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}">${initial(p.name)}</i>`).join('');
+    });
   }
 }
 
@@ -1219,9 +1281,9 @@ function renderEnd() {
       <ol class="scores">${S.scores.map((p, i) => `<li><span class="rk">${i + 1}</span><b>${h(p.name)}</b><span class="pts">${p.score}</span></li>`).join('')}</ol>
     </div>`}
     <div style="${S.solo || S.preset ? 'grid-column:1/-1' : ''}">
-      <h2 class="h2">${S.solo ? 'Ton top 16' : S.preset ? 'Le top 16' : 'Le top 16, et de qui venait chaque son'}</h2>
-      <ul class="reveal">${S.reveal.map((s) => `<li><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'"/><div class="meta"><div class="ellipsis" style="font-weight:700">${h(s.title)}</div><div class="ellipsis dim">${h(s.artist)}</div></div>
-        ${S.solo || S.preset ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ul>
+      <h2 class="h2">${S.solo || S.preset ? 'Classement final' : 'Classement final, et de qui venait chaque son'}</h2>
+      <ol class="reveal ranking">${S.reveal.map((s) => `<li><span class="rank">${s.rank}</span><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'"/><div class="meta"><div class="ellipsis" style="font-weight:700">${h(s.title)}</div><div class="ellipsis dim">${h(s.artist)}${S.solo ? '' : ` · ${s.votes} vote${s.votes > 1 ? 's' : ''}`}</div></div>
+        ${S.solo || S.preset ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ol>
     </div>
   </section>
   ${bracketView()}`;

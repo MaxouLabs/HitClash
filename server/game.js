@@ -5,13 +5,14 @@ const { spotifyCover, deezerSearch } = require('./importers');
 
 const MAX_PLAYERS = 4;
 const SIZES = { courte: 64, moyenne: 128, longue: 256 };
-const GROUP = 8; // sons par poule
-const KEEP = 4; // sons gardés par poule
-const BRACKET = 16; // taille du tableau final
+const MIN_SONGS = 16; // minimum pour un tournoi
+const BRACKET = 8; // taille du tableau final en duels (quarts, demies, finale)
 const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
 
 const F = process.env.FAST === '1' ? 0.02 : 1; // accéléré pour les tests automatiques
 const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
+const INTRO_MS = 3200 * F; // écran « étape suivante » entre deux tours
+const GRACE_MS = 2500 * F; // quand tout le monde a voté : quelques secondes pour changer d'avis
 const RESULT_MS_SOLO = 2200 * F;
 const RESULT_MS_DUEL = 4000 * F;
 const REVEAL_MS = 5000 * F; // chaque son joue 5 s pendant le défilement (synchronisé pour tous)
@@ -39,6 +40,28 @@ function roundName(n, stage) {
   return { 16: 'Huitièmes de finale', 8: 'Quarts de finale', 4: 'Demi-finales', 2: 'Finale' }[n] || `Tour à ${n}`;
 }
 
+// Déroulé du tournoi selon le nombre de sons : des tours qui varient pour ne pas répéter
+// toujours « 8 sons, on en garde 4 ». Exemple pour 64 sons :
+// 8 poules (8 → 4), 4 poules serrées (8 → 2), puis quarts, demies, finale en duels.
+function planFor(n) {
+  const plan = [];
+  let first = true;
+  while (n > BRACKET) {
+    let size = 8, keep = 4, label = 'Poules';
+    if (first && n >= 256) { keep = 2; label = 'Grand tri'; } // 8 sons, on n'en garde que 2
+    else if (n === 32) { keep = 2; label = 'Poules serrées'; } // 8 sons, on n'en garde que 2
+    else if (n === 16) { size = 4; keep = 2; label = 'Carrés'; } // 4 sons, on en garde 2
+    plan.push({ stage: 'group', size, keep, label, count: n, after: (n / size) * keep });
+    n = (n / size) * keep;
+    first = false;
+  }
+  while (n > 1) {
+    plan.push({ stage: 'duel', size: 2, keep: 1, label: roundName(n, 'duel'), count: n, after: n / 2 });
+    n /= 2;
+  }
+  return plan;
+}
+
 class Room {
   constructor(code, { solo = false } = {}, emit) {
     this.code = code;
@@ -55,6 +78,11 @@ class Room {
 
   reset() {
     clearTimeout(this.timer);
+    clearTimeout(this.closeTimer);
+    this.plan = null;
+    this.step = null;
+    this.intro = null;
+    this.songStats = new Map();
     this.pool = new Map(); // key -> son
     this.prep = null;
     this.stage = null; // group | duel
@@ -229,7 +257,7 @@ class Room {
         }
       }
     }
-    if (order.length < BRACKET) throw new Error(`Pas assez de sons différents (${order.length}). Il en faut au moins ${BRACKET}.`);
+    if (order.length < MIN_SONGS) throw new Error(`Pas assez de sons différents (${order.length}). Il en faut au moins ${MIN_SONGS}.`);
 
     // Qui possède quoi (les doublons rapportent des points aux deux joueurs)
     const owners = new Map();
@@ -255,9 +283,9 @@ class Room {
     }
 
     // Taille finale : puissance de 2 (16, 32, 64, 128, 256)
-    let size = BRACKET;
+    let size = MIN_SONGS;
     while (size * 2 <= ok.length) size *= 2;
-    if (ok.length < BRACKET) throw new Error(`Seulement ${ok.length} sons avec un extrait audio. Il en faut au moins ${BRACKET}.`);
+    if (ok.length < MIN_SONGS) throw new Error(`Seulement ${ok.length} sons avec un extrait audio. Il en faut au moins ${MIN_SONGS}.`);
 
     if (size < goal && size < target) {
       this.notice = { type: 'info', text: `${ok.length} sons avaient un extrait audio : la partie se joue avec ${size} sons.` };
@@ -298,18 +326,30 @@ class Room {
     this.roundKeys = keys;
     this.nextKeys = [];
     this.matchIndex = 0;
-    if (keys.length > BRACKET) {
-      this.stage = 'group';
-      this.matches = [];
-      for (let i = 0; i < keys.length; i += GROUP) this.matches.push(keys.slice(i, i + GROUP));
-    } else {
-      this.stage = 'duel';
-      this.matches = [];
-      for (let i = 0; i < keys.length; i += 2) this.matches.push(keys.slice(i, i + 2));
-      this.bracket.push({ name: roundName(keys.length, 'duel'), duels: this.matches.map(([a, b]) => ({ a, b, winner: null })) });
+    if (!this.plan) this.plan = planFor(keys.length);
+    const step = this.plan[this.rounds.length] || { stage: 'duel', size: 2, keep: 1, label: roundName(keys.length, 'duel') };
+    this.step = step;
+    this.stage = step.stage;
+    this.matches = [];
+    for (let i = 0; i < keys.length; i += step.size) this.matches.push(keys.slice(i, i + step.size));
+    if (this.stage === 'duel') {
+      this.bracket.push({ name: step.label, duels: this.matches.map(([a, b]) => ({ a, b, winner: null })) });
     }
-    this.rounds.push({ name: roundName(keys.length, this.stage), count: keys.length });
-    this.startMatch();
+    this.rounds.push({ name: this.stage === 'group' ? `${step.label} · ${keys.length} sons` : step.label, count: keys.length });
+    // Écran « étape suivante » pour que tout le monde sache où on en est
+    const n = keys.length;
+    this.intro = {
+      index: this.rounds.length,
+      total: this.plan.length,
+      title: this.rounds[this.rounds.length - 1].name,
+      text: this.stage === 'group'
+        ? `${this.matches.length} ${step.size === 4 ? 'carrés' : 'poules'} de ${step.size} sons : on en garde ${step.keep} à chaque fois. ${n} sons → ${(n / step.size) * step.keep} sons.`
+        : n === 2 ? 'Le dernier duel. Un seul son va gagner.' : `${this.matches.length} duels : un seul son passe à chaque fois.`,
+      first: this.rounds.length === 1,
+    };
+    clearTimeout(this.timer);
+    this.emit(this);
+    this.timer = setTimeout(() => { this.intro = null; this.startMatch(); }, INTRO_MS);
   }
 
   startMatch() {
@@ -317,11 +357,12 @@ class Room {
     this.match = {
       id: `${this.rounds.length}-${this.matchIndex}-${Date.now()}`,
       keys,
-      keep: this.stage === 'group' ? KEEP : 1,
+      keep: this.step.keep,
       candidates: keys,
-      slots: this.stage === 'group' ? KEEP : 1,
+      slots: this.step.keep,
       tiebreak: false,
       votes: {},
+      drafts: {}, // sélections en cours (avant validation), visibles par tous pour débattre
       tally: {},
       winners: [],
       losers: [],
@@ -377,6 +418,7 @@ class Room {
     const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
     if (uniq.length < need || uniq.length > m.slots) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
     m.votes[pid] = uniq;
+    m.drafts[pid] = uniq;
     this.checkAllVoted();
     this.emit(this);
   }
@@ -386,11 +428,47 @@ class Room {
     if (!m || m.status !== 'voting') return;
     const active = this.activePlayers();
     if (!active.length) return;
-    if (active.every((p) => m.votes[p.id])) this.resolve();
+    const all = active.every((p) => m.votes[p.id]);
+    if (!all) return this.cancelClosing();
+    if (this.solo || active.length === 1) return this.resolve();
+    // tout le monde a validé : quelques secondes pour changer d'avis avant le résultat
+    if (m.closingEnds) return;
+    m.closingEnds = Date.now() + GRACE_MS;
+    clearTimeout(this.closeTimer);
+    this.closeTimer = setTimeout(() => {
+      if (this.match === m && m.status === 'voting' && m.closingEnds) {
+        m.closingEnds = 0;
+        this.resolve();
+      }
+    }, GRACE_MS);
+  }
+
+  cancelClosing() {
+    const m = this.match;
+    clearTimeout(this.closeTimer);
+    if (m) m.closingEnds = 0;
+  }
+
+  // Sélection en cours d'un joueur (pas encore validée) : affichée à tous
+  draft(pid, picks) {
+    const m = this.match;
+    if (!m || m.status !== 'voting' || !this.players.has(pid) || !Array.isArray(picks)) return;
+    m.drafts[pid] = [...new Set(picks)].filter((k) => m.candidates.includes(k)).slice(0, m.keys.length);
+    this.emit(this);
+  }
+
+  // Annuler son vote pour le modifier
+  unvote(pid) {
+    const m = this.match;
+    if (!m || m.status !== 'voting' || !m.votes[pid]) return;
+    delete m.votes[pid];
+    this.cancelClosing();
+    this.emit(this);
   }
 
   resolve() {
     const m = this.match;
+    this.cancelClosing();
     if (!m.tiebreak && m.saved.length) {
       m.winners.push(...m.saved);
       m.candidates = m.candidates.filter((k) => !m.saved.includes(k));
@@ -476,6 +554,16 @@ class Room {
   finishMatch() {
     const m = this.match;
     if (!m || m.status !== 'result') return;
+    // Classement final : jusqu'où chaque son est allé, puis ses votes
+    if (!this.songStats) this.songStats = new Map();
+    for (const k of m.keys) {
+      const st = this.songStats.get(k) || { reached: 0, votes: 0, last: 0 };
+      const v = Math.floor(m.tally[k] || 0);
+      st.votes += v;
+      st.last = v;
+      st.reached = this.rounds.length + (m.winners.includes(k) ? 1 : 0);
+      this.songStats.set(k, st);
+    }
     // Score caché
     const pts = this.stage === 'group' ? 1 : 2;
     for (const k of m.winners) for (const o of this.pool.get(k).owners) {
@@ -545,7 +633,12 @@ class Room {
       st.myJoker = me.joker;
     }
     if (this.phase === 'preparing') st.prep = this.prep;
-    if (this.phase === 'playing' && this.match) {
+    if (this.phase === 'playing' && this.plan) {
+      st.plan = this.plan.map((x) => ({ label: x.label, stage: x.stage, count: x.count, after: x.after }));
+      st.roundIndex = this.rounds.length - 1;
+    }
+    if (this.phase === 'playing' && this.intro) st.intro = this.intro;
+    if (this.phase === 'playing' && this.match && !this.intro) {
       const m = this.match;
       st.round = {
         name: this.rounds[this.rounds.length - 1].name,
@@ -568,6 +661,8 @@ class Room {
         revealMs: m.status === 'reveal' ? Math.max(0, m.revealEnds - Date.now()) : 0,
         voted: Object.keys(m.votes),
         myVote: m.votes[pid] || null,
+        picks: m.drafts, // qui choisit quoi, en direct
+        closingMs: m.closingEnds ? Math.max(0, m.closingEnds - Date.now()) : 0,
         saved: m.saved,
         // pendant un revote d'égalité : les sons déjà qualifiés (les autres non candidats sont éliminés)
         qualified: m.status === 'voting' ? m.winners.slice() : [],
@@ -596,11 +691,12 @@ class Room {
       st.scores = [...this.players.values()]
         .map((p) => ({ id: p.id, name: p.name, color: p.color, score: p.score }))
         .sort((a, b) => b.score - a.score);
-      // Révélation : d'où venaient les sons du tableau final
-      const firstRound = this.bracket[0];
-      st.reveal = firstRound
-        ? firstRound.duels.flatMap((d) => [d.a, d.b]).map((k) => ({ ...this.song(k), owners: this.pool.get(k).owners }))
-        : [];
+      // Classement final : le vainqueur, puis jusqu'où chaque son est allé et combien de votes il a eus
+      const stats = this.songStats || new Map();
+      const ranked = [...this.pool.keys()]
+        .map((k) => ({ k, s: stats.get(k) || { reached: 0, votes: 0, last: 0 } }))
+        .sort((a, b) => (b.k === this.champion) - (a.k === this.champion) || b.s.reached - a.s.reached || b.s.last - a.s.last || b.s.votes - a.s.votes);
+      st.reveal = ranked.slice(0, 16).map(({ k, s }, i) => ({ ...this.song(k), rank: i + 1, votes: s.votes, owners: this.pool.get(k).owners }));
       st.stats = { poolSize: this.pool.size };
     }
     return st;
