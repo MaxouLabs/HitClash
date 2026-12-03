@@ -28,3 +28,8 @@ Sur l'offre gratuite, le site s'endort après 15 minutes sans visite et met envi
 - `server/index.js` : serveur web + temps réel
 - `public/` : le site (HTML/CSS/JS)
 
+
+## Plus tard (noté)
+- Panneau admin (quand il y aura les comptes et le nom de domaine).
+- Statistiques de votes : enregistrer ce que les joueurs votent (base de données gratuite à brancher, Render gratuit efface ses fichiers à chaque redémarrage), puis afficher en fin de partie le classement moyen de tous les joueurs sous le classement du joueur.
+- Modes « C'est le son de qui ? », classement à l'aveugle, compléter les paroles.

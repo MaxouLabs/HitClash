@@ -460,7 +460,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* ---------- Podium (groupes de 4) : on classe au lieu de choisir ---------- */
-.tiles.podium { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: clamp(360px, calc(100vh - 500px), 620px); margin-inline: auto; gap: 26px 30px; }
+.tiles.podium { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: clamp(380px, calc(100vh - 470px), 640px); margin-inline: auto; gap: 26px 30px; }
 .tiles.podium .tile .t { font-size: 20px; }
 .tiles.podium .tile .check { width: 52px; height: 52px; font-size: 26px; top: 12px; left: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .tile .check[data-rank="1"], .medal.r1 { background: #ffd166; color: #2a1a00; }
@@ -470,7 +470,7 @@ h1, h2, h3, p { margin: 0; }
 .podium-help { text-align: center; color: var(--dim); font-size: 17px; margin: -4px 0 18px; }
 .pickers i sup { font-size: 0.7em; font-weight: 900; margin-left: 1px; vertical-align: super; line-height: 0; }
 @media (max-width: 720px) { .tiles.podium { gap: 16px; } .tiles.podium .tile .check { width: 40px; height: 40px; font-size: 20px; } }
-.podium-help + .vote-bar { max-width: clamp(360px, calc(100vh - 500px), 620px); margin-inline: auto; }
+.podium-help + .vote-bar { max-width: clamp(380px, calc(100vh - 470px), 640px); margin-inline: auto; }
 /* Repêchage / revanche */
 .tile .rival { font-size: 13px; color: var(--gold); margin-top: 4px; }
 .side-tag { font-size: 14px; font-weight: 800; letter-spacing: 0.02em; padding: 6px 14px; border-radius: 99px; background: rgba(0,0,0,.45); margin-bottom: 18px; }
@@ -482,3 +482,20 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 720px) { .home .home-lede { white-space: normal; } }
 .home { min-height: 54vh; align-items: center; padding-top: 8vh; }
 @media (max-width: 720px) { .home { min-height: auto; padding-top: 4vh; } }
+
+/* Podium et repêchage : pochettes et titres cachés, dévoilés au survol (et ils le restent) */
+.tile .mask-q { display: none; }
+.tile.masked .art img { filter: brightness(0.12) blur(18px) saturate(0.4); transform: scale(1.15); }
+.tile .art img { transition: filter .5s ease, transform .5s ease; }
+.tile.masked .t, .tile.masked .a { filter: blur(9px); opacity: .55; user-select: none; }
+.tile .t, .tile .a { transition: filter .45s ease, opacity .45s ease; }
+.tile.masked .mask-q { display: grid; place-items: center; position: absolute; inset: 0; font-size: 64px; font-weight: 900; color: rgba(255,255,255,.22); pointer-events: none; z-index: 1; }
+.tile.masked .check:empty, .tile.masked .eq { opacity: 0; }
+/* plus d'espace entre les sons pour ne pas en écouter un sans le vouloir */
+.tiles.podium { gap: 40px 64px; }
+.pickers i.medal-pick { color: #1b1300; opacity: 1; }
+@media (max-width: 720px) { .tiles.podium { gap: 22px; } }
+/* Fin : séparation avant le classement de tous les joueurs (à venir) */
+.end-global { margin-top: 56px; }
+.end-global hr { border: 0; border-top: 1px solid rgba(255,255,255,.16); margin: 0 0 32px; }
+.end-global .help { margin-top: 8px; }

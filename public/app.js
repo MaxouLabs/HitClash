@@ -368,6 +368,11 @@ const Player = {
     markPlaying(null);
   },
 };
+// Seul dans la salle (solo, ou tournoi tout prêt lancé tout seul) : pas de pastilles ni de jokers
+const alone = () => S.solo || S.players.filter((p) => p.connected).length <= 1;
+// Podium et repêchage : sons cachés jusqu'au survol, pour garder la surprise
+const masked = (m) => (m.podium || m.special === 'repechage') && m.status === 'voting';
+
 // Chaque manche fait entendre un autre passage du son : on ne réentend jamais les mêmes 5 secondes
 function extractStart() {
   if (!S || S.phase !== 'playing' || !S.plan || S.roundIndex == null) return 0;
@@ -876,6 +881,7 @@ function renderGame() {
   if (L.matchKey !== key) {
     L.matchKey = key;
     L.picks = new Set(m.myVote || []);
+    if (L.maskFor !== m.id) { L.maskFor = m.id; L.unmasked = new Set(); }
     L.submitted = !!m.myVote;
     L.revealShown = null;
     Timeline.stop();
@@ -930,8 +936,8 @@ function renderGame() {
   <div class="hud">
     <div><div class="round">${h(r.name.replace(' · ', ', '))}</div><div class="sub">${sub}</div>${planView(true)}</div>
     <div class="right">
-      ${!S.solo && r.stage === 'group' ? `<span class="joker ${S.myJoker ? '' : 'used'}" title="Qualifie directement un son, une fois par partie">Joker ${S.myJoker ? 'disponible' : 'utilisé'}</span>` : ''}
-      ${S.solo ? '' : `<div class="voters" id="voters"></div>`}
+      ${!alone() && r.stage === 'group' && !m.podium && !m.special ? `<span class="joker ${S.myJoker ? '' : 'used'}" title="Qualifie directement un son, une fois par partie">Joker ${S.myJoker ? 'disponible' : 'utilisé'}</span>` : ''}
+      ${alone() ? '' : `<div class="voters" id="voters"></div>`}
     </div>
   </div>
   ${body}
@@ -1026,8 +1032,9 @@ function tileView(s, m) {
     if (m.podium) {
       const r = podiumOrder(m).indexOf(s.key);
       corner = `<span class="medal r${r + 1}">${r + 1}</span>`;
-      foot = `<div>${tag}<span class="votes">${RANK_TXT[r]}${S.solo ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
-    } else foot = `<div>${tag}${S.solo || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
+      const t3 = r === 2 && !win ? '<span class="tag saved">Au repêchage</span>' : tag;
+      foot = `<div>${t3}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
+    } else foot = `<div>${tag}${alone() || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
   } else if (saved && !m.tiebreak) {
     cls += ' locked jokered';
     corner = '<span class="joker-tag">Qualifié par un joker</span>';
@@ -1044,6 +1051,7 @@ function tileView(s, m) {
       corner = `<button class="joker-btn ${L.jokerArm === s.key ? 'armed' : ''}" data-joker="${h(s.key)}" title="Qualifie directement ce son (une fois par partie)">${L.jokerArm === s.key ? 'Confirmer le joker' : 'Joker'}</button>`;
     }
   }
+  if (masked(m) && !(L.unmasked && L.unmasked.has(s.key))) cls += ' masked';
   return `
   <div class="${cls}" data-key="${h(s.key)}" data-cover="${h(s.cover || '')}" ${!res && isCand ? 'data-pick="1"' : ''}>
     <div class="art">
@@ -1053,10 +1061,10 @@ function tileView(s, m) {
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
       <span class="pickers" data-pickers="${h(s.key)}"></span>
+      <span class="mask-q">?</span>
     </div>
     <div class="t ellipsis">${h(s.title)}</div>
     <div class="a ellipsis">${h(s.artist)}</div>
-    ${m.rivals && m.rivals[s.key] && !res ? `<div class="rival ellipsis">Défiera « ${h(m.rivals[s.key])} »</div>` : ''}
     ${foot}
   </div>`;
 }
@@ -1068,7 +1076,8 @@ function voteBar(m) {
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
   const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>`
-    : m.podium ? `<p class="podium-help">Clique les sons dans l'ordre, du 1er au 3e. Survole pour réécouter.</p>` : '';
+    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, du 1er au 3e.</p>`
+    : m.special === 'repechage' ? `<p class="podium-help">Les 3es des podiums ont une seconde chance. Survole-les pour les découvrir, puis choisis-en un.</p>` : '';
   return `${tie}
   <div class="vote-bar">
     <div class="count" id="pickCount"></div>
@@ -1079,7 +1088,7 @@ function voteBar(m) {
 function gridView(m) {
   const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
   if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
-  return `${voteBar(m)}<div class="tiles ${m.podium ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
+  return `${voteBar(m)}<div class="tiles ${m.podium || m.special === 'repechage' ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
 }
 
 function duelView(m) {
@@ -1142,6 +1151,7 @@ function bindGame(m) {
     const k = el.dataset.key;
     el.addEventListener('mouseenter', () => {
       if (!canHover() || !L.mouseMoved) return;
+      unmask(el);
       if (Player.curKey === k) return; // déjà en train de jouer : on ne relance pas
       Player.play(k);
       if (el.dataset.cover) Backdrop.set(el.dataset.cover);
@@ -1149,6 +1159,7 @@ function bindGame(m) {
     el.addEventListener('mouseleave', () => { if (Player.curKey === k && canHover()) Player.stop(); });
     if (el.dataset.pick) el.addEventListener('click', (e) => {
       if (e.target.closest('[data-play]') || e.target.closest('[data-joker]')) return;
+      unmask(el);
       togglePick(k);
     });
   });
@@ -1156,6 +1167,7 @@ function bindGame(m) {
     e.stopPropagation();
     const k = b.dataset.play;
     const tile = b.closest('[data-cover]');
+    if (tile) unmask(tile);
     if (tile && tile.dataset.cover) Backdrop.set(tile.dataset.cover);
     Player.curKey === k ? Player.stop() : Player.play(k, 15000);
   }));
@@ -1262,13 +1274,16 @@ function updateDynamic() {
       : L.submitted ? `En attente des autres, ${m.voted.length} vote${m.voted.length > 1 ? 's' : ''} sur ${active}. Tu peux encore changer d'avis.` : '';
   }
   // pastilles des joueurs sur les sons qu'ils choisissent (même avant de valider)
-  if (!S.solo && m.status === 'voting') {
+  if (!alone() && m.status === 'voting') {
     const picks = m.picks || {};
+    const MEDAL = ['#ffd166', '#e4e8ef', '#e0975a'];
     $app.querySelectorAll('[data-pickers]').forEach((el) => {
       const k = el.dataset.pickers;
       el.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) => {
-        const rk = m.podium ? `<sup>${(picks[p.id] || []).indexOf(k) + 1}</sup>` : '';
-        return `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}${rk}</i>`;
+        // podium : l'initiale prend la couleur de la médaille (or, argent, bronze) au lieu d'un chiffre
+        const r = m.podium ? (picks[p.id] || []).indexOf(k) : -1;
+        const col = r >= 0 ? MEDAL[r] || p.color : p.color;
+        return `<i class="${m.voted.includes(p.id) ? 'ok' : ''} ${r >= 0 ? 'medal-pick' : ''}" style="--c:${col}" title="${h(p.name)}${r >= 0 ? ' : ' + RANK_TXT[r] : ''}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}</i>`;
       }).join('');
     });
     $app.querySelectorAll('.side[data-key]').forEach((el) => {
@@ -1279,6 +1294,12 @@ function updateDynamic() {
         `<i class="${m.voted.includes(p.id) ? 'ok' : ''}" style="--c:${p.color}" title="${h(p.name)}">${initial(p.name)}</i>`).join('');
     });
   }
+}
+
+function unmask(el) {
+  if (!el.classList.contains('masked')) return;
+  el.classList.remove('masked');
+  (L.unmasked = L.unmasked || new Set()).add(el.dataset.key);
 }
 
 // Défilement : seul le maître du jeu fait avancer, pour que tout le monde réagisse en même temps
@@ -1314,7 +1335,7 @@ function renderEnd() {
       ${S.solo || S.preset ? '' : `<p class="from"><span class="dim">Il venait de la playlist de </span>${owners.map((p) => `<span class="who" style="--c:${p.color}"><i></i>${h(p.name)}</span>`).join('')}</p>`}
       <div class="end-actions">
         <button class="pill" id="share">Partager l'image</button>
-        <button class="pill ghost" id="replay2">Réécouter</button>
+        <button class="pill ghost" id="replay2" aria-label="Pause">❚❚ Pause</button>
         ${isHost() ? '<button class="pill ghost" id="again">Nouvelle partie</button>' : ''}
       </div>
     </div>
@@ -1331,12 +1352,25 @@ function renderEnd() {
         ${S.solo || S.preset ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ol>
     </div>
   </section>
-  ${bracketView()}`;
+  <section class="end-global">
+    <hr />
+    <h2 class="h2">Classement des joueurs</h2>
+    <p class="help">Bientôt : le classement moyen de tous les joueurs de Hitclash, pour comparer avec le tien.</p>
+  </section>`;
   document.getElementById('share').onclick = shareImage;
-  document.getElementById('replay2').onclick = () => (Player.curKey ? Player.stop() : Player.play(c.key, 30000, null, 0));
+  // la musique du vainqueur se lance toute seule, avec un bouton pause
+  const btn = document.getElementById('replay2');
+  const label = () => {
+    const on = Player.curKey === c.key;
+    btn.innerHTML = on ? '❚❚ Pause' : '▶ Écouter';
+    btn.setAttribute('aria-label', on ? 'Pause' : 'Écouter');
+  };
+  const playChamp = () => { Player.play(c.key, 30000, () => label(), 0); label(); };
+  btn.onclick = () => { if (Player.curKey === c.key) { Player.stop(); label(); } else playChamp(); };
   const again = document.getElementById('again');
   if (again) again.onclick = () => call('lobby');
-  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); Player.play(c.key, 30000, null, 0); }
+  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); playChamp(); }
+  else label();
 }
 
 function confetti() {

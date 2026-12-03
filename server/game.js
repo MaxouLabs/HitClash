@@ -575,7 +575,7 @@ class Room {
   canJoker(pid, key) {
     const m = this.match;
     const p = this.players.get(pid);
-    if (!m || !p || this.solo || !p.joker || this.stage !== 'group' || m.podium || m.special) return false;
+    if (!m || !p || this.solo || this.activePlayers().length <= 1 || !p.joker || this.stage !== 'group' || m.podium || m.special) return false;
     if (m.status !== 'voting' || m.tiebreak || !m.keys.includes(key) || m.saved.includes(key)) return false;
     if (m.saved.length >= m.keep - 1) return false; // le vote doit toujours compter
     return this.preset ? true : this.pool.get(key).owners.includes(pid);
