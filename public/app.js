@@ -230,6 +230,33 @@ const Presets = {
     const all = mix(tracks).slice(0, 320);
     return { id: String(Date.now()), name: 'Playlist aléatoire', cover: all[0] && all[0].cover, tracks: all };
   },
+  // Tous les sons d'un artiste : ses titres les plus écoutés, puis ceux de ses albums
+  async artistTracks(id) {
+    const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ').replace(/\s+-\s+.*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const skip = /karaok|instrumental|commentary|interview/i;
+    const [top, albums] = await Promise.all([
+      Deezer.jsonp(`https://api.deezer.com/artist/${id}/top?limit=100`),
+      Deezer.jsonp(`https://api.deezer.com/artist/${id}/albums?limit=60`),
+    ]);
+    const seen = new Set();
+    const out = [];
+    const push = (t, cover) => {
+      if (!t.preview || skip.test(t.title)) return;
+      const k = norm(t.title_short || t.title);
+      if (!k || seen.has(k)) return; // évite les doublons (live, remaster, version radio…)
+      seen.add(k);
+      out.push(mapDz(t, cover));
+    };
+    for (const t of top.data || []) push(t);
+    // albums les plus récents d'abord, singles en dernier
+    const list = (albums.data || []).sort((a, b) => (a.record_type === 'single') - (b.record_type === 'single')).slice(0, 30);
+    for (let i = 0; i < list.length && out.length < 300; i += 6) {
+      const batch = await Promise.all(list.slice(i, i + 6).map((al) =>
+        Deezer.jsonp(`https://api.deezer.com/album/${al.id}/tracks?limit=100`).then((r) => ({ al, tracks: r.data || [] })).catch(() => ({ al, tracks: [] }))));
+      for (const { al, tracks } of batch) for (const t of tracks) push(t, al.cover_big || al.cover_medium);
+    }
+    return out.slice(0, 300);
+  },
   // pochettes des cartes, chargées après l'affichage de l'accueil
   async fillCovers() {
     const set = (key, url) => {
@@ -568,6 +595,8 @@ function renderLobby() {
   Backdrop.set(null);
   const prev = document.getElementById('link');
   const keep = prev ? { v: prev.value, f: document.activeElement === prev } : null;
+  const prevA = document.getElementById('artistQ');
+  const keepA = prevA ? { v: prevA.value, f: document.activeElement === prevA } : null;
   const host = isHost();
   const total = S.players.reduce((a, p) => a + p.songs, 0);
   const meP = me();
@@ -612,12 +641,16 @@ function renderLobby() {
           <button class="pill" id="add" ${L.importing ? 'disabled' : ''}>${L.importing ? '<span class="spinner"></span>' : 'Ajouter'}</button>
         </div>
         <p class="help">La playlist doit être publique. Sur Spotify : les trois points, Partager, Copier le lien.</p>
+        <div class="artist-pick">
+          <input class="field" id="artistQ" placeholder="Ou tape un artiste : Radiohead, Damso…" autocomplete="off" aria-label="Ajouter les sons d'un artiste" />
+          <div class="suggest" id="suggest"></div>
+        </div>
         ${(S.myLinks || []).length ? `<ul class="links">
           ${S.myLinks.map((l, i) => `
             <li>
-              <span class="src ${l.source}">${SRC_ICON[l.source] || '♪'}</span>
+              <span class="src ${l.source}">${l.type === 'artist' ? '★' : SRC_ICON[l.source] || '♪'}</span>
               <div class="meta"><div class="ellipsis" style="font-weight:600">${h(l.name)}</div>
-              <div class="dim small">${l.count} sons${l.partial ? ', liste peut-être incomplète' : ''}</div></div>
+              <div class="dim small">${l.type === 'artist' ? 'Artiste, ' : ''}${l.count} sons${l.partial ? ', liste peut-être incomplète' : ''}</div></div>
               <button class="x" data-rm="${i}" aria-label="Retirer ${h(l.name)}">Retirer</button>
             </li>`).join('')}
         </ul>` : ''}
@@ -664,6 +697,7 @@ function renderLobby() {
     document.getElementById('add').onclick = add;
     $link.addEventListener('keydown', (e) => e.key === 'Enter' && add());
   }
+  bindArtistPicker(keepA);
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
   const copy = document.getElementById('copy');
@@ -702,6 +736,63 @@ function sizePicker(host) {
   }
   return html;
 }
+// Ajouter un artiste : suggestions pendant la frappe, puis tous ses sons
+function bindArtistPicker(keepA) {
+  const q = document.getElementById('artistQ');
+  const box = document.getElementById('suggest');
+  if (!q) return;
+  if (keepA) { q.value = keepA.v; if (keepA.f) q.focus(); }
+  const draw = () => {
+    const list = L.suggest || [];
+    box.innerHTML = list.map((a, i) => `
+      <button class="sg" data-i="${i}" type="button">
+        <img src="${img(a.picture_medium)}" alt="" />
+        <span><b>${h(a.name)}</b><small>${new Intl.NumberFormat('fr-FR', { notation: 'compact' }).format(a.nb_fan || 0)} fans</small></span>
+      </button>`).join('');
+    box.classList.toggle('open', list.length > 0 && document.activeElement === q);
+    box.querySelectorAll('.sg').forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); pickArtist(L.suggest[+b.dataset.i]); }));
+  };
+  q.oninput = () => {
+    clearTimeout(L.suggestT);
+    const v = q.value.trim();
+    if (v.length < 2) { L.suggest = []; return draw(); }
+    L.suggestT = setTimeout(async () => {
+      try {
+        const r = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(v) + '&limit=6');
+        if (q.value.trim() !== v) return;
+        L.suggest = r.data || [];
+        draw();
+      } catch {}
+    }, 220);
+  };
+  q.onfocus = draw;
+  q.onblur = () => setTimeout(() => box.classList.remove('open'), 150);
+  q.onkeydown = (e) => { if (e.key === 'Enter' && (L.suggest || [])[0]) { e.preventDefault(); pickArtist(L.suggest[0]); } };
+  draw();
+}
+
+async function pickArtist(a) {
+  if (!a || L.importing) return;
+  L.importing = true;
+  L.suggest = [];
+  const q = document.getElementById('artistQ');
+  if (q) q.value = '';
+  renderLobby();
+  toast(`On récupère les sons de ${a.name}…`);
+  let r;
+  try {
+    const tracks = await Presets.artistTracks(a.id);
+    if (tracks.length < 5) throw new Error(`Pas assez de sons trouvés pour ${a.name}`);
+    r = await call('addTracks', { source: 'deezer', type: 'artist', id: String(a.id), name: a.name, tracks });
+  } catch (e) {
+    r = { error: e.message || 'Impossible de récupérer cet artiste' };
+  }
+  L.importing = false;
+  if (r.error) toast(r.error, 'error');
+  else toast(`${a.name} : ${r.count} sons ajoutés`);
+  renderLobby();
+}
+
 function bestSize(n) { let s = 16; while (s * 2 <= n) s *= 2; return s; }
 // Débloque l'audio du navigateur grâce au clic (politique d'autoplay)
 function unlockAudio() {

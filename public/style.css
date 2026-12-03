@@ -180,6 +180,19 @@ h1, h2, h3, p { margin: 0; }
 .panel-block + .panel-block { margin-top: 46px; }
 .add-row { display: flex; gap: 12px; align-items: end; margin-top: 10px; }
 .add-row .field { font-size: 18px; }
+.artist-pick { position: relative; margin-top: 18px; }
+.artist-pick .field { font-size: 18px; }
+.suggest {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 10; display: none;
+  background: rgba(18,18,18,.96); border: 1px solid var(--faint); border-radius: 14px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.6);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.suggest.open { display: block; }
+.sg { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 0; background: none; border-radius: 10px; cursor: pointer; text-align: left; }
+.sg:hover { background: rgba(255,255,255,.08); }
+.sg img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: #222; }
+.sg span { display: flex; flex-direction: column; }
+.sg small { color: var(--dim); font-size: 13px; }
 .links { list-style: none; padding: 0; margin: 18px 0 0; }
 .links li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--faint); }
 .links .src { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 800; }

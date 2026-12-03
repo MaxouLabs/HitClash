@@ -227,7 +227,8 @@ io.on('connection', (socket) => {
       r.rebuildTracks(host);
       r.preset = { name: str(name, 120), cover: okUrl(cover) };
     }
-    r.addLink(socket.data.pid, { source: 'deezer', type: type === 'album' ? 'album' : 'playlist', id: String(id), name: str(name, 120) || 'Playlist Deezer', tracks: clean, partial: false });
+    const kind = ['album', 'artist'].includes(type) ? type : 'playlist';
+    r.addLink(socket.data.pid, { source: 'deezer', type: kind, id: String(id), name: str(name, 120) || 'Playlist Deezer', tracks: clean, partial: false });
     ack && ack({ ok: true, name: str(name, 120) || 'Playlist Deezer', count: clean.length });
     broadcast(r);
   }));

@@ -125,10 +125,11 @@ class Room {
   addLink(pid, imported) {
     const p = this.players.get(pid);
     if (!p) return;
-    if (p.links.some((l) => l.source === imported.source && l.id === imported.id))
-      throw new Error('Cette playlist est déjà ajoutée');
+    if (p.links.some((l) => l.source === imported.source && l.id === imported.id && (l.type || 'playlist') === (imported.type || 'playlist')))
+      throw new Error(imported.type === 'artist' ? 'Cet artiste est déjà ajouté' : 'Cette playlist est déjà ajoutée');
     p.links.push({
       source: imported.source,
+      type: imported.type || 'playlist',
       id: imported.id,
       name: imported.name,
       count: imported.tracks.length,
