@@ -56,7 +56,16 @@ volInput.addEventListener('input', () => {
 
 // ---------- Deezer : lu directement par le navigateur (Deezer bloque les serveurs d'hébergement) ----------
 const Deezer = {
-  jsonp(url) {
+  // Deezer limite à 50 requêtes / 5 s : si on dépasse, on attend un peu et on réessaie
+  async jsonp(url, tries = 3) {
+    const r = await this.jsonpOnce(url);
+    if (r && r.error && /quota/i.test(r.error.message || r.error.type || '') && tries > 1) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return this.jsonp(url, tries - 1);
+    }
+    return r;
+  },
+  jsonpOnce(url) {
     return new Promise((res, rej) => {
       const cb = 'dz' + Math.random().toString(36).slice(2);
       const sc = document.createElement('script');
