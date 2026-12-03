@@ -11,6 +11,7 @@ const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
 
 const F = process.env.FAST === '1' ? 0.02 : 1; // accéléré pour les tests automatiques
 const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
+const RESULT_MS_SMALL = 2600 * F; // résultat d'un carré ou d'un podium (4 sons, se lit vite)
 const INTRO_MS = 3200 * F; // écran « étape suivante » entre deux tours
 const GRACE_MS = 2500 * F; // quand tout le monde a voté : quelques secondes pour changer d'avis
 const RESULT_MS_SOLO = 2200 * F;
@@ -41,19 +42,22 @@ function roundName(n, stage) {
   return { 16: 'Huitièmes de finale', 8: 'Quarts de finale', 4: 'Demi-finales', 2: 'Finale' }[n] || `Tour à ${n}`;
 }
 
-// Déroulé du tournoi : on garde toujours au moins la moitié des sons (jamais frustrant).
-// Exemple pour 64 sons : Poules 64 → 32, Poules 32 → 16, Podium 16 → 8, puis quarts, demies, finale.
+// Déroulé du tournoi : on garde toujours la moitié des sons, et on réfléchit de moins en moins dur.
+// - Poules de 8 (on en garde 4) seulement au début, quand on découvre les sons : facile de trier.
+// - Ensuite, des carrés de 4 (on en garde 2) : entre des sons qu'on aime déjà, c'est bien plus simple à départager.
+// - Le dernier tour avant les duels est un Podium (on classe les 4), puis quarts, demies, finale.
+// Exemple 128 sons : Poules 128 → 64, Carrés 64 → 32, Carrés 32 → 16, Podium 16 → 8, puis les duels.
 function planFor(n) {
-  // Règle anti-frustration : on ne garde JAMAIS moins de la moitié d'un groupe.
-  // Poules de 8 → 4 qualifiés, puis carrés de 4 → 2, puis les duels.
   const plan = [];
+  let round = 0;
+  const bigPoules = n >= 256 ? 2 : 1; // avec 256 sons, deux tours de poules de 8 (sinon la partie serait trop longue)
   while (n > BRACKET) {
-    const size = n === 16 ? 4 : 8, keep = size / 2;
-    // groupes de 4 : « Podium », on classe les sons au lieu d'en choisir (nouvelle mécanique avant les duels)
-    const podium = size === 4;
-    const label = podium ? 'Podium' : 'Poules';
+    const podium = n === 16;
+    const size = podium || round >= bigPoules ? 4 : 8, keep = size / 2;
+    const label = podium ? 'Podium' : size === 4 ? 'Carrés' : 'Poules';
     plan.push({ stage: 'group', size, keep, label, podium, count: n, after: n / 2 });
     n = n / 2;
+    round++;
   }
   while (n > 1) {
     plan.push({ stage: 'duel', size: 2, keep: 1, label: roundName(n, 'duel'), count: n, after: n / 2 });
@@ -538,7 +542,7 @@ class Room {
   showResult() {
     const m = this.match;
     m.status = 'result';
-    const ms = this.stage === 'duel' ? RESULT_MS_DUEL : this.solo ? RESULT_MS_SOLO : RESULT_MS_GROUP;
+    const ms = this.stage === 'duel' ? RESULT_MS_DUEL : this.solo ? RESULT_MS_SOLO : m.keys.length <= 4 ? RESULT_MS_SMALL : RESULT_MS_GROUP;
     m.resultEnds = Date.now() + ms;
     if (this.stage === 'duel') {
       const round = this.bracket[this.bracket.length - 1];

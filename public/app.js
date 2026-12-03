@@ -917,7 +917,7 @@ function renderGame() {
     ? `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`
     : m.podium
     ? `Podium ${r.matchIndex + 1} sur ${r.matchCount} · classe-les, les 2 meilleurs passent · ${r.remaining} sons encore en lice`
-    : `Poule ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
+    : `${m.songs.length === 4 ? 'Carré' : 'Poule'} ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
 
   let body;
   if (L.stage === 'reel') body = reelView(m);
