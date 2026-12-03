@@ -44,16 +44,14 @@ function roundName(n, stage) {
 // toujours « 8 sons, on en garde 4 ». Exemple pour 64 sons :
 // 8 poules (8 → 4), 4 poules serrées (8 → 2), puis quarts, demies, finale en duels.
 function planFor(n) {
+  // Règle anti-frustration : on ne garde JAMAIS moins de la moitié d'un groupe.
+  // Poules de 8 → 4 qualifiés, puis carrés de 4 → 2, puis les duels.
   const plan = [];
-  let first = true;
   while (n > BRACKET) {
-    let size = 8, keep = 4, label = 'Poules';
-    if (first && n >= 256) { keep = 2; label = 'Grand tri'; } // 8 sons, on n'en garde que 2
-    else if (n === 32) { keep = 2; label = 'Poules serrées'; } // 8 sons, on n'en garde que 2
-    else if (n === 16) { size = 4; keep = 2; label = 'Carrés'; } // 4 sons, on en garde 2
-    plan.push({ stage: 'group', size, keep, label, count: n, after: (n / size) * keep });
-    n = (n / size) * keep;
-    first = false;
+    const size = n === 16 ? 4 : 8, keep = size / 2;
+    const label = size === 4 ? 'Carrés' : 'Poules';
+    plan.push({ stage: 'group', size, keep, label, count: n, after: n / 2 });
+    n = n / 2;
   }
   while (n > 1) {
     plan.push({ stage: 'duel', size: 2, keep: 1, label: roundName(n, 'duel'), count: n, after: n / 2 });
