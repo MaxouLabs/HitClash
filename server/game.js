@@ -231,7 +231,7 @@ class Room {
       // tournoi tout prêt : les sons viennent du maître du jeu, on peut jouer seul ou à plusieurs
       if (!this.players.get(this.hostId)?.tracks.length) throw new Error('Le tournoi n\u2019est pas encore chargé');
     } else {
-      if (!this.solo && players.length < 2) throw new Error('Il faut au moins 2 joueurs (ou lance une partie solo)');
+      // seul dans un salon : la partie se joue comme en solo (pas de joker ni de pastilles)
       const withSongs = players.filter((p) => p.tracks.length);
       if (withSongs.length < players.length)
         throw new Error('Chaque joueur doit ajouter au moins une playlist');

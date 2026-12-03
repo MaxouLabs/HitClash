@@ -136,7 +136,27 @@ const GENRES = [
   { label: 'Soul & Funk', id: 169, q: ['soul', 'funk'], re: /soul|funk/i },
   { label: 'Afro', id: 2, q: ['afro'], re: /afro/i },
   { label: 'Reggae', id: 144, q: ['reggae'], re: /reggae/i },
+  { label: 'Rap FR old school', id: 'rapfrold', chart: false, coverArtist: 'IAM', q: ['rapstars années 1990', 'rapstars années 2000'], re: /rapstars\s*:\s*années (1990|2000)|old school/i,
+    artists: ['IAM', 'Suprême NTM', 'MC Solaar', 'Booba', 'Rohff', 'Lunatic', 'Diam\'s', 'Oxmo Puccino', '113', 'Mafia K\'1 Fry', 'Psy 4 de la Rime', 'Sniper', 'Kery James', 'La Fouine', 'Sefyu', 'Sexion d\'Assaut', 'Assassin', 'Ärsenik', 'Fonky Family', 'Disiz', 'Akhenaton', 'Passi', 'Ministère A.M.E.R.', 'Tandem', 'Médine', 'Youssoupha', 'Soprano', 'Keny Arkana', 'Busta Flex', 'Doc Gynéco'] },
+  { label: 'K-pop', id: 'kpop', chart: false, coverArtist: 'BLACKPINK', q: ['k-pop'], re: /k-pop/i, not: /chill|workout|xmas|ost|ballad/i,
+    artists: ['BTS', 'BLACKPINK', 'Stray Kids', 'TWICE', 'NewJeans', 'aespa', 'EXO', 'SEVENTEEN', 'ITZY', 'IVE', 'LE SSERAFIM', '(G)I-DLE', 'Jung Kook', 'PSY', 'BIGBANG', 'Red Velvet', 'ATEEZ', 'ENHYPEN', 'TOMORROW X TOGETHER', 'NCT 127', 'Jennie', 'LISA', 'ROSÉ', 'ILLIT', 'BABYMONSTER'] },
+  { label: 'Métal', id: 464, q: ['metal'], re: /metal/i },
+  { label: 'Indé', id: 85, q: ['indie', 'alternative'], re: /indie|indé|alternati/i },
+  { label: 'Folk', id: 466, q: ['folk'], re: /folk/i },
+  { label: 'Jazz', id: 129, q: ['jazz'], re: /jazz/i, not: /lo.?fi|chill|noël|xmas|christmas/i },
+  { label: 'Blues', id: 153, q: ['blues'], re: /blues/i },
+  { label: 'Country', id: 84, q: ['country'], re: /country/i, not: /noël|xmas|christmas/i },
 ];
+// Thèmes : des playlists officielles Deezer autour d'un univers (tirées au hasard à chaque partie)
+const THEMES = [
+  { label: 'Disney', id: 'disney', chart: false, q: ['disney'], re: /disney|version française/i, not: /noël|christmas|xmas|deutschland|español|italiano/i },
+  { label: 'Musiques de films', id: 173, q: ['film hits', 'film classics'], re: /film|movie|cinéma|soundtrack/i, not: /xmas|noël|christmas/i },
+  { label: 'Jeux vidéo', id: 'gaming', chart: false, q: ['gaming', 'fifa soundtrack', 'retro gaming'], re: /gaming|minecraft|fifa|gta|tony hawk|video game|jeux vidéo/i },
+  { label: 'Soirée', id: 'soiree', chart: false, q: ['soirée', 'party hits'], re: /soirée au top|party hits|dance party|carré vip|soirée/i, not: /chicha|lounge|piano bar/i },
+  { label: 'Love songs', id: 'love', chart: false, q: ['love songs', 'ballads'], re: /love classics|love ballads|love songs|ballads|all you need is love/i, not: /piano|xmas|noël/i },
+  { label: 'Hits TikTok', id: 'tiktok', chart: false, q: ['tiktok', 'viral'], re: /tiktok|viral|t'as capté|trends/i, not: /instrumental|booktok/i },
+];
+const ALL_GENRES = [...GENRES, ...THEMES];
 function dailyArtist() {
   const day = Math.floor((Date.now() + 3600e3) / 864e5); // jour à Paris
   return DAILY_ARTISTS[day % DAILY_ARTISTS.length];
@@ -169,7 +189,7 @@ const Presets = {
       const base = (await Deezer.importList('playlist', id)).tracks;
       return { id, name: d.label, cover: this.covers['decade-' + id], tracks: await this.vary(base, d, id) };
     }
-    const g = GENRES.find((x) => String(x.id) === String(id));
+    const g = ALL_GENRES.find((x) => String(x.id) === String(id));
     let base = [];
     if (g.artists) {
       // une quinzaine d'artistes tirés au hasard, leurs titres les plus connus
@@ -303,7 +323,14 @@ const Presets = {
       const t = top.data && top.data[0];
       if (t && t.album) set('genre-0', t.album.cover_big);
     } catch {}
-    for (const g of GENRES.filter((x) => x.coverArtist)) {
+    await Promise.all(ALL_GENRES.filter((x) => x.chart === false && !x.coverArtist).map(async (g) => {
+      try {
+        const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(g.q[0]) + '&limit=30');
+        const pl = (r.data || []).find((x) => /deezer/i.test((x.user && x.user.name) || '') && g.re.test(x.title) && !(g.not && g.not.test(x.title)));
+        if (pl) set('genre-' + g.id, pl.picture_big);
+      } catch {}
+    }));
+    for (const g of ALL_GENRES.filter((x) => x.coverArtist)) {
       try { const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(g.coverArtist) + '&limit=1'); set('genre-' + g.id, a.data && a.data[0] && a.data[0].picture_big); } catch {}
     }
     await Promise.all(DECADES.map(async (d) => {
@@ -577,6 +604,11 @@ function renderHome() {
         <span class="pill daily-go">Jouer ce tournoi</span>
       </span>
     </button>
+    <button class="random own-artist" id="ownArtist" type="button">
+      <span class="dice" aria-hidden="true">♫</span>
+      <span class="random-text"><b>Choisis ton artiste</b><span class="dim">Tape le nom de n'importe quel artiste dans le salon : ses plus gros titres s'ajoutent tout seuls. Tes potes peuvent ajouter le leur.</span></span>
+      <span class="pill ghost random-go">Choisir un artiste</span>
+    </button>
     <button class="random" data-kind="random" data-id="random">
       <span class="dice" aria-hidden="true">⚄</span>
       <span class="random-text"><b>Playlist aléatoire</b><span class="dim">Une playlist de sons au hasard, tous styles et toutes époques. Elle est différente à chaque fois.</span></span>
@@ -590,10 +622,21 @@ function renderHome() {
     <div class="pcards">${GENRES.map((g) => `
       <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
     </div>
+    <h2 class="h2 presets-title">Par thème</h2>
+    <div class="pcards">${THEMES.map((g) => `
+      <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
+    </div>
   </section>`;
   Presets.fillCovers();
   for (const [k, url] of Object.entries(Presets.covers)) document.querySelectorAll(`[data-cover-key="${k}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
   $app.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => startPreset(b.dataset.kind, b.dataset.id)));
+  // « Choisis ton artiste » : salon normal, puis on met le curseur directement dans le champ artiste
+  document.getElementById('ownArtist').onclick = () => {
+    const n = getName();
+    if (!n) return;
+    L.focusArtist = true;
+    enter('create', { name: n });
+  };
   const $name = document.getElementById('name');
   const getName = () => {
     const n = $name.value.trim();
@@ -657,7 +700,7 @@ function renderLobby() {
   const total = S.players.reduce((a, p) => a + p.songs, 0);
   const meP = me();
   const ready = (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
-  const enough = S.preset || S.solo || S.players.length >= 2;
+  const enough = true; // on peut lancer seul : la partie se joue alors comme en solo
   const invite = location.origin + '/?r=' + S.code;
   const free = 4 - S.players.length;
 
@@ -720,7 +763,7 @@ function renderLobby() {
       <div class="start-zone">
         ${host
           ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>Lancer le tournoi</button>
-             <span class="dim">${!enough ? 'Il faut au moins un autre joueur.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : ''}</span>`
+             <span class="dim">${!ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
           : `<span class="dim">Le maître du jeu lancera le tournoi quand tout le monde sera prêt.</span>`}
       </div>
     </div>
@@ -798,6 +841,13 @@ function bindArtistPicker(keepA) {
   const box = document.getElementById('suggest');
   if (!q) return;
   if (keepA) { q.value = keepA.v; if (keepA.f) q.focus(); }
+  if (L.focusArtist) {
+    L.focusArtist = false;
+    q.focus();
+    q.classList.add('pulse');
+    q.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => q.classList.remove('pulse'), 2600);
+  }
   const draw = () => {
     const list = L.suggest || [];
     box.innerHTML = list.map((a, i) => `
