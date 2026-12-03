@@ -122,35 +122,35 @@ const DECADES = [
 const GENRES = [
   { label: 'Le top du moment', id: 0, q: ['hits'], re: /hit/i },
   // Rap séparé en deux : beaucoup de joueurs ne veulent que du rap français
-  { label: 'Rap FR', id: 116, q: ['rap français', 'rap fr'], re: /rap/i, not: /\b(us|uk|usa|américain|americain)\b|hip.?hop us/i },
+  { label: 'Rap FR', id: 116, coverArtist: 'Ninho', q: ['rap français', 'rap fr'], re: /rap/i, not: /\b(us|uk|usa|américain|americain)\b|hip.?hop us/i },
   // Rap US & UK : pas de classement Deezer dédié, on part des grands noms (tirés au hasard à chaque partie)
   { label: 'Rap US & UK', id: 'rapus', chart: false, coverArtist: 'Travis Scott', q: ['uk rap', 'hip hop hits'], re: /\buk rap\b|hip.?hop hits|rap hits|drill/i, not: /\bfr\b|français|francais|france|lo.?fi|beats|jazzy|chill|skate|instrumental/i,
     artists: ['Drake', 'Kendrick Lamar', 'Travis Scott', 'Eminem', '50 Cent', 'Kanye West', 'JAY-Z', '2Pac', 'The Notorious B.I.G.', 'Snoop Dogg', 'Dr. Dre', 'Lil Wayne', 'J. Cole', 'Future', '21 Savage', 'Post Malone', 'Lil Baby', 'Nicki Minaj', 'Cardi B', 'A$AP Rocky', 'Tyler, The Creator', 'Pop Smoke', 'Juice WRLD', 'XXXTENTACION', 'Central Cee', 'Dave', 'Stormzy', 'Skepta', 'Headie One', 'Metro Boomin', 'Playboi Carti', 'Megan Thee Stallion', 'Lil Uzi Vert', 'Nas', 'OutKast', 'Wu-Tang Clan', 'Missy Elliott', 'Warren G', 'Coolio', 'Mac Miller', 'Childish Gambino', 'Migos', 'Gunna', 'Young Thug', 'Travis Scott', 'Don Toliver', 'Jack Harlow', 'Doechii', 'Little Simz', 'Aitch'] },
-  { label: 'Pop', id: 132, q: ['pop'], re: /pop/i },
-  { label: 'R&B', id: 165, q: ['r&b'], re: /r&b|rnb/i },
-  { label: 'Rock', id: 152, q: ['rock'], re: /rock/i },
-  { label: 'Dance', id: 113, q: ['dance'], re: /dance/i },
-  { label: 'Électro', id: 106, q: ['electro', 'electronic'], re: /electr|french touch/i },
-  { label: 'Chanson française', id: 52, q: ['chanson française', 'variété française'], re: /chanson|variét|bleu blanc/i },
-  { label: 'Latino', id: 197, q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
-  { label: 'Soul & Funk', id: 169, q: ['soul', 'funk'], re: /soul|funk/i },
-  { label: 'Afro', id: 2, q: ['afro'], re: /afro/i },
-  { label: 'Reggae', id: 144, q: ['reggae'], re: /reggae/i },
+  { label: 'Pop', id: 132, coverArtist: 'Dua Lipa', q: ['pop'], re: /pop/i },
+  { label: 'R&B', id: 165, coverArtist: 'SZA', q: ['r&b'], re: /r&b|rnb/i },
+  { label: 'Rock', id: 152, coverArtist: 'Queen', q: ['rock'], re: /rock/i },
+  { label: 'Dance', id: 113, coverArtist: 'David Guetta', q: ['dance'], re: /dance/i },
+  { label: 'Électro', id: 106, coverArtist: 'Daft Punk', q: ['electro', 'electronic'], re: /electr|french touch/i },
+  { label: 'Chanson française', id: 52, coverArtist: 'Stromae', q: ['chanson française', 'variété française'], re: /chanson|variét|bleu blanc/i },
+  { label: 'Latino', id: 197, coverArtist: 'Bad Bunny', q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
+  { label: 'Soul & Funk', id: 169, coverArtist: 'Stevie Wonder', q: ['soul', 'funk'], re: /soul|funk/i },
+  { label: 'Afro', id: 2, coverArtist: 'Burna Boy', q: ['afro'], re: /afro/i },
+  { label: 'Reggae', id: 144, coverArtist: 'Bob Marley', q: ['reggae'], re: /reggae/i },
   { label: 'Rap FR old school', id: 'rapfrold', chart: false, coverArtist: 'IAM', q: ['rapstars années 1990', 'rapstars années 2000'], re: /rapstars\s*:\s*années (1990|2000)|old school/i,
     artists: ['IAM', 'Suprême NTM', 'MC Solaar', 'Booba', 'Rohff', 'Lunatic', 'Diam\'s', 'Oxmo Puccino', '113', 'Mafia K\'1 Fry', 'Psy 4 de la Rime', 'Sniper', 'Kery James', 'La Fouine', 'Sefyu', 'Sexion d\'Assaut', 'Assassin', 'Ärsenik', 'Fonky Family', 'Disiz', 'Akhenaton', 'Passi', 'Ministère A.M.E.R.', 'Tandem', 'Médine', 'Youssoupha', 'Soprano', 'Keny Arkana', 'Busta Flex', 'Doc Gynéco'] },
   { label: 'K-pop', id: 'kpop', chart: false, coverArtist: 'BLACKPINK', q: ['k-pop'], re: /k-pop/i, not: /chill|workout|xmas|ost|ballad/i,
     artists: ['BTS', 'BLACKPINK', 'Stray Kids', 'TWICE', 'NewJeans', 'aespa', 'EXO', 'SEVENTEEN', 'ITZY', 'IVE', 'LE SSERAFIM', '(G)I-DLE', 'Jung Kook', 'PSY', 'BIGBANG', 'Red Velvet', 'ATEEZ', 'ENHYPEN', 'TOMORROW X TOGETHER', 'NCT 127', 'Jennie', 'LISA', 'ROSÉ', 'ILLIT', 'BABYMONSTER'] },
-  { label: 'Métal', id: 464, q: ['metal'], re: /metal/i },
-  { label: 'Indé', id: 85, q: ['indie', 'alternative'], re: /indie|indé|alternati/i },
-  { label: 'Folk', id: 466, q: ['folk'], re: /folk/i },
-  { label: 'Jazz', id: 129, q: ['jazz'], re: /jazz/i, not: /lo.?fi|chill|noël|xmas|christmas/i },
-  { label: 'Blues', id: 153, q: ['blues'], re: /blues/i },
-  { label: 'Country', id: 84, q: ['country'], re: /country/i, not: /noël|xmas|christmas/i },
+  { label: 'Métal', id: 464, coverArtist: 'Metallica', q: ['metal'], re: /metal/i },
+  { label: 'Indé', id: 85, coverArtist: 'Tame Impala', q: ['indie', 'alternative'], re: /indie|indé|alternati/i },
+  { label: 'Folk', id: 466, coverArtist: 'Hozier', q: ['folk'], re: /folk/i },
+  { label: 'Jazz', id: 129, coverArtist: 'Louis Armstrong', q: ['jazz'], re: /jazz/i, not: /lo.?fi|chill|noël|xmas|christmas/i },
+  { label: 'Blues', id: 153, coverArtist: 'B.B. King', q: ['blues'], re: /blues/i },
+  { label: 'Country', id: 84, coverArtist: 'Johnny Cash', q: ['country'], re: /country/i, not: /noël|xmas|christmas/i },
 ];
 // Thèmes : des playlists officielles Deezer autour d'un univers (tirées au hasard à chaque partie)
 const THEMES = [
   { label: 'Disney', id: 'disney', chart: false, q: ['disney'], re: /disney|version française/i, not: /noël|christmas|xmas|deutschland|español|italiano/i },
-  { label: 'Musiques de films', id: 173, q: ['film hits', 'film classics'], re: /film|movie|cinéma|soundtrack/i, not: /xmas|noël|christmas/i },
+  { label: 'Musiques de films', id: 173, coverPlaylist: true, q: ['film hits', 'film classics'], re: /film|movie|cinéma|soundtrack/i, not: /xmas|noël|christmas/i },
   { label: 'Jeux vidéo', id: 'gaming', chart: false, q: ['gaming', 'fifa soundtrack', 'retro gaming'], re: /gaming|minecraft|fifa|gta|tony hawk|video game|jeux vidéo/i },
   { label: 'Soirée', id: 'soiree', chart: false, q: ['soirée', 'party hits'], re: /soirée au top|party hits|dance party|carré vip|soirée/i, not: /chicha|lounge|piano bar/i },
   { label: 'Love songs', id: 'love', chart: false, q: ['love songs', 'ballads'], re: /love classics|love ballads|love songs|ballads|all you need is love/i, not: /piano|xmas|noël/i },
@@ -316,23 +316,26 @@ const Presets = {
     try { const a = await this.daily(); set('daily', a.picture_xl); const n = document.getElementById('dailyName'); if (n) n.textContent = a.name; } catch {}
     try {
       const g = await Deezer.jsonp('https://api.deezer.com/genre');
-      for (const x of g.data || []) if (x.id !== 0) set('genre-' + x.id, x.picture_big);
+      // images de genre Deezer seulement pour ceux qui n'ont pas mieux (artiste ou playlist emblématique)
+      const custom = new Set(ALL_GENRES.filter((x) => x.coverArtist || x.coverPlaylist).map((x) => String(x.id)));
+      for (const x of g.data || []) if (x.id !== 0 && !custom.has(String(x.id))) set('genre-' + x.id, x.picture_big);
     } catch {}
     try {
       const top = await Deezer.jsonp('https://api.deezer.com/chart/0/tracks?limit=1');
       const t = top.data && top.data[0];
       if (t && t.album) set('genre-0', t.album.cover_big);
     } catch {}
-    await Promise.all(ALL_GENRES.filter((x) => x.chart === false && !x.coverArtist).map(async (g) => {
+    await Promise.all(ALL_GENRES.filter((x) => (x.chart === false || x.coverPlaylist) && !x.coverArtist).map(async (g) => {
       try {
         const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(g.q[0]) + '&limit=30');
         const pl = (r.data || []).find((x) => /deezer/i.test((x.user && x.user.name) || '') && g.re.test(x.title) && !(g.not && g.not.test(x.title)));
         if (pl) set('genre-' + g.id, pl.picture_big);
       } catch {}
     }));
-    for (const g of ALL_GENRES.filter((x) => x.coverArtist)) {
+    // chaque genre illustré par un artiste emblématique
+    await Promise.all(ALL_GENRES.filter((x) => x.coverArtist).map(async (g) => {
       try { const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(g.coverArtist) + '&limit=1'); set('genre-' + g.id, a.data && a.data[0] && a.data[0].picture_big); } catch {}
-    }
+    }));
     await Promise.all(DECADES.map(async (d) => {
       try { const p = await Deezer.jsonp('https://api.deezer.com/playlist/' + d.id + '?limit=1'); set('decade-' + d.id, p.picture_big); } catch {}
     }));
