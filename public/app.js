@@ -523,8 +523,8 @@ function renderHome() {
   $app.innerHTML = `
   <section class="home">
     <div>
-      <h1 class="mega">Vos playlists.<br/>Un seul son.</h1>
-      <p class="lede">Chacun colle sa playlist Spotify ou Deezer. Tout est mélangé, personne ne sait d'où vient quoi, et vous votez jusqu'au dernier son debout.</p>
+      <h1 class="mega home-title"><span>Vos playlists.</span><span>Un seul son.</span></h1>
+      <p class="lede home-lede">Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout.</p>
     </div>
     <form class="home-form" id="homeForm" autocomplete="off">
       <input class="field" id="name" maxlength="16" placeholder="Ton pseudo" value="${h(name)}" aria-label="Ton pseudo" />
@@ -914,7 +914,9 @@ function renderGame() {
 
   const r = S.round;
   const sub = duel
-    ? `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`
+    ? (m.special === 'revanche' ? 'Le son repêché contre le 2e de son podium : le gagnant va en quarts' : `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`)
+    : m.special === 'repechage'
+    ? `Seconde chance · une seule place : choisis le son à sauver`
     : m.podium
     ? `Podium ${r.matchIndex + 1} sur ${r.matchCount} · classe-les, les 2 meilleurs passent · ${r.remaining} sons encore en lice`
     : `${m.songs.length === 4 ? 'Carré' : 'Poule'} ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
@@ -1054,6 +1056,7 @@ function tileView(s, m) {
     </div>
     <div class="t ellipsis">${h(s.title)}</div>
     <div class="a ellipsis">${h(s.artist)}</div>
+    ${m.rivals && m.rivals[s.key] && !res ? `<div class="rival ellipsis">Défiera « ${h(m.rivals[s.key])} »</div>` : ''}
     ${foot}
   </div>`;
 }
@@ -1088,6 +1091,7 @@ function duelView(m) {
     else if (L.picks.has(s.key)) cls += ' sel';
     return `
     <div class="${cls}" data-key="${h(s.key)}" ${res ? '' : 'data-pick="1"'} style="--img:url('${img(s.cover).replace(/'/g, '%27')}')">
+      ${m.special === 'revanche' ? `<div class="side-tag">${s.key === m.songs[1].key ? 'Repêché' : '2e de son podium'}</div>` : ''}
       <div class="art"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
       <div class="t">${h(s.title)}</div>
       <div class="a">${h(s.artist)}</div>

@@ -471,3 +471,14 @@ h1, h2, h3, p { margin: 0; }
 .pickers i sup { font-size: 0.7em; font-weight: 900; margin-left: 1px; vertical-align: super; line-height: 0; }
 @media (max-width: 720px) { .tiles.podium { gap: 16px; } .tiles.podium .tile .check { width: 40px; height: 40px; font-size: 20px; } }
 .podium-help + .vote-bar { max-width: clamp(360px, calc(100vh - 500px), 620px); margin-inline: auto; }
+/* Repêchage / revanche */
+.tile .rival { font-size: 13px; color: var(--gold); margin-top: 4px; }
+.side-tag { font-size: 14px; font-weight: 800; letter-spacing: 0.02em; padding: 6px 14px; border-radius: 99px; background: rgba(0,0,0,.45); margin-bottom: 18px; }
+.side:last-of-type .side-tag { background: var(--gold); color: #2a1a00; }
+/* Accueil : titre sur deux lignes nettes, slogan sur une ligne */
+.home-title { font-size: clamp(44px, 6.2vw, 116px); }
+.home-title span { display: block; white-space: nowrap; }
+.home .home-lede { margin-top: 22px; white-space: nowrap; max-width: none; }
+@media (max-width: 720px) { .home .home-lede { white-space: normal; } }
+.home { min-height: 54vh; align-items: center; padding-top: 8vh; }
+@media (max-width: 720px) { .home { min-height: auto; padding-top: 4vh; } }

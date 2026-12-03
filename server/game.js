@@ -47,16 +47,20 @@ function roundName(n, stage) {
 // - Ensuite, des carrés de 4 (on en garde 2) : entre des sons qu'on aime déjà, c'est bien plus simple à départager.
 // - Le dernier tour avant les duels est un Podium (on classe les 4), puis quarts, demies, finale.
 // Exemple 128 sons : Poules 128 → 64, Carrés 64 → 32, Carrés 32 → 16, Podium 16 → 8, puis les duels.
-function planFor(n, { podium: usePodium = true } = {}) {
+function planFor(n) {
   const plan = [];
   let round = 0;
   const bigPoules = n >= 256 ? 2 : 1; // avec 256 sons, deux tours de poules de 8 (sinon la partie serait trop longue)
   while (n > BRACKET) {
-    // Podium seulement à plusieurs : seul, classer un 3e ne sert à rien (seuls les 2 premiers passent)
-    const podium = usePodium && n === 16;
+    const podium = n === 16;
     const size = podium || round >= bigPoules ? 4 : 8, keep = size / 2;
     const label = podium ? 'Podium' : size === 4 ? 'Carrés' : 'Poules';
     plan.push({ stage: 'group', size, keep, label, podium, count: n, after: n / 2 });
+    if (podium) {
+      // Seconde chance : les 3es des podiums se disputent UNE place, puis le repêché défie le 2e de son podium
+      plan.push({ stage: 'group', size: 4, keep: 1, label: 'Repêchage', special: 'repechage', count: 4, after: 1 });
+      plan.push({ stage: 'duel', size: 2, keep: 1, label: 'Revanche', special: 'revanche', count: 2, after: 1 });
+    }
     n = n / 2;
     round++;
   }
@@ -103,6 +107,10 @@ class Room {
     this.bracket = []; // [{name, duels:[{a,b,winner}]}]
     this.champion = null;
     this.rounds = [];
+    this.thirds = []; // 3es des podiums (repêchage)
+    this.secondOf = {};
+    this.quarterKeys = null;
+    this.revancheFor = null;
     this.notice = null;
     for (const p of this.players.values()) {
       p.joker = true;
@@ -334,13 +342,13 @@ class Room {
     this.roundKeys = keys;
     this.nextKeys = [];
     this.matchIndex = 0;
-    if (!this.plan) this.plan = planFor(keys.length, { podium: !this.solo && this.activePlayers().length > 1 });
+    if (!this.plan) this.plan = planFor(keys.length);
     const step = this.plan[this.rounds.length] || { stage: 'duel', size: 2, keep: 1, label: roundName(keys.length, 'duel') };
     this.step = step;
     this.stage = step.stage;
     this.matches = [];
     for (let i = 0; i < keys.length; i += step.size) this.matches.push(keys.slice(i, i + step.size));
-    if (this.stage === 'duel') {
+    if (this.stage === 'duel' && !step.special) {
       this.bracket.push({ name: step.label, duels: this.matches.map(([a, b]) => ({ a, b, winner: null })) });
     }
     this.rounds.push({ name: this.stage === 'group' ? `${step.label} · ${keys.length} sons` : step.label, count: keys.length });
@@ -350,13 +358,20 @@ class Room {
       index: this.rounds.length,
       total: this.plan.length,
       title: this.rounds[this.rounds.length - 1].name,
-      text: step.podium
+      text: step.special === 'repechage'
+        ? `Seconde chance ! Les 3es de chaque podium reviennent. Choisissez-en un seul : il défiera le 2e de son podium pour une place en quarts.`
+        : step.special === 'revanche'
+        ? `Revanche : le son repêché contre le 2e de son podium. Le gagnant file en quarts de finale.`
+        : step.podium
         ? `${this.matches.length} podiums de 4 sons. Pas de défilement, vous les connaissez déjà : classez-les de 1 à 3. Les 2 sons qui ont le plus de points passent en quarts.`
         : this.stage === 'group'
         ? `${this.matches.length} ${step.size === 4 ? 'carrés' : 'poules'} de ${step.size} sons : on en garde ${step.keep} à chaque fois. ${n} sons → ${(n / step.size) * step.keep} sons.`
-        : n === 2 ? 'Le dernier duel. Un seul son va gagner.' : `${this.matches.length} duels : un seul son passe à chaque fois.`,
+        : (this.repechageResult
+            ? (this.repechageResult.back ? `« ${this.song(this.repechageResult.song).title} » revient de loin : il est en quarts ! ` : 'Le 2e a tenu bon, pas de miracle cette fois. ')
+            : '') + (n === 2 ? 'Le dernier duel. Un seul son va gagner.' : `${this.matches.length} duels : un seul son passe à chaque fois.`),
       first: this.rounds.length === 1,
     };
+    this.repechageResult = null;
     clearTimeout(this.timer);
     this.emit(this);
     this.timer = setTimeout(() => { this.intro = null; this.startMatch(); }, INTRO_MS);
@@ -378,13 +393,14 @@ class Room {
       losers: [],
       saved: [],
       podium: !!this.step.podium,
+      special: this.step.special || null,
       status: 'reveal',
       revealIdx: 0,
       revealEnds: 0,
       resultEnds: 0,
     };
-    if (this.match.podium) {
-      // Podium : les 4 sons apparaissent d'un coup, on vote directement
+    if (this.match.podium || this.step.special === 'repechage') {
+      // Podium et repêchage : sons déjà connus, ils apparaissent d'un coup, on vote directement
       clearTimeout(this.timer);
       this.match.status = 'voting';
       return this.emit(this);
@@ -545,9 +561,9 @@ class Room {
     m.status = 'result';
     const ms = this.stage === 'duel' ? RESULT_MS_DUEL : this.solo ? RESULT_MS_SOLO : m.keys.length <= 4 ? RESULT_MS_SMALL : RESULT_MS_GROUP;
     m.resultEnds = Date.now() + ms;
-    if (this.stage === 'duel') {
+    if (this.stage === 'duel' && !m.special) {
       const round = this.bracket[this.bracket.length - 1];
-      round.duels[this.matchIndex].winner = m.winners[0];
+      if (round && round.duels[this.matchIndex]) round.duels[this.matchIndex].winner = m.winners[0];
     }
     this.emit(this);
     clearTimeout(this.timer);
@@ -559,7 +575,7 @@ class Room {
   canJoker(pid, key) {
     const m = this.match;
     const p = this.players.get(pid);
-    if (!m || !p || this.solo || !p.joker || this.stage !== 'group' || m.podium) return false;
+    if (!m || !p || this.solo || !p.joker || this.stage !== 'group' || m.podium || m.special) return false;
     if (m.status !== 'voting' || m.tiebreak || !m.keys.includes(key) || m.saved.includes(key)) return false;
     if (m.saved.length >= m.keep - 1) return false; // le vote doit toujours compter
     return this.preset ? true : this.pool.get(key).owners.includes(pid);
@@ -596,10 +612,37 @@ class Room {
       const p = this.players.get(o);
       if (p) p.score += pts;
     }
+    if (m.podium) {
+      const byPts = (arr) => shuffle(arr).sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0));
+      const second = byPts(m.winners)[1];
+      const third = byPts(m.losers)[0];
+      if (second && third) { this.thirds.push(third); this.secondOf[third] = second; }
+    }
     this.nextKeys.push(...m.winners);
     this.matchIndex++;
     if (this.matchIndex < this.matches.length) return this.startMatch();
 
+    const step = this.step;
+    if (step.podium && this.thirds.length < 2) this.plan = this.plan.filter((x) => !x.special);
+    if (step.podium && this.thirds.length >= 2 && this.plan[this.rounds.length] && this.plan[this.rounds.length].special) {
+      // Repêchage avant les quarts
+      this.quarterKeys = shuffle(this.nextKeys);
+      return this.startRound(shuffle(this.thirds));
+    }
+    if (step.special === 'repechage') {
+      const w = this.nextKeys[0];
+      this.revancheFor = this.secondOf[w];
+      return this.startRound([this.revancheFor, w]);
+    }
+    if (step.special === 'revanche') {
+      const w = this.nextKeys[0];
+      if (w !== this.revancheFor) {
+        const i = this.quarterKeys.indexOf(this.revancheFor);
+        if (i >= 0) this.quarterKeys[i] = w;
+      }
+      this.repechageResult = { song: w, back: w !== this.revancheFor };
+      return this.startRound(this.quarterKeys);
+    }
     if (this.nextKeys.length === 1) return this.finish(this.nextKeys[0]);
     const keys = this.stage === 'group' ? shuffle(this.nextKeys) : this.nextKeys;
     this.startRound(keys);
@@ -683,6 +726,9 @@ class Room {
         slots: m.slots,
         tiebreak: m.tiebreak,
         podium: m.podium,
+        special: m.special,
+        // repêchage : le 2e que chaque son repêché affrontera en revanche
+        rivals: m.special === 'repechage' ? Object.fromEntries(m.keys.map((k) => [k, (this.song(this.secondOf[k]) || {}).title || ''])) : undefined,
         status: m.status,
         revealIdx: m.revealIdx,
         revealMs: m.status === 'reveal' ? Math.max(0, m.revealEnds - Date.now()) : 0,

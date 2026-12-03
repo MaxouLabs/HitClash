@@ -62,6 +62,6 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
       }
     }
   }
-  console.log('TIMEOUT', clients[0].state && clients[0].state.phase);
+  { const z = clients[0].state; console.log('TIMEOUT', z && z.phase, JSON.stringify(z && { round: z.round, intro: z.intro, match: z.match && { status: z.match.status, special: z.match.special, keys: z.match.songs.map((x) => x && x.key), cand: z.match.candidates, voted: z.match.voted } })); }
   process.exit(1);
 })().catch((e) => { console.error('ERREUR', e); process.exit(1); });
