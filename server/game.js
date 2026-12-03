@@ -782,7 +782,7 @@ class Room {
         duels: r.duels.map((d) => ({ a: this.song(d.a), b: this.song(d.b), winner: d.winner })),
       }));
     }
-    if (this.phase === 'end') {
+    if (this.phase === 'end' && this.mode === 'tournoi') {
       const champ = this.pool.get(this.champion);
       st.champion = { ...this.song(this.champion), owners: champ.owners };
       st.scores = [...this.players.values()]
@@ -800,4 +800,4 @@ class Room {
   }
 }
 
-module.exports = { Room, audioRegistry, SIZES };
+module.exports = { Room, audioRegistry, SIZES, shuffle, sleep, trackKey, F };

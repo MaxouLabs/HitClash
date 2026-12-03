@@ -221,7 +221,23 @@ async function importLink(input) {
   return { ...ref, ...res };
 }
 
+// Morceaux Deezer lus par le navigateur d'un joueur : on vérifie tout avant de les accepter
+function cleanClientTracks(tracks) {
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.(dzcdn\.net|deezer\.com)\//i.test(u) ? u.slice(0, 600) : null);
+  const clean = [];
+  for (const t of (Array.isArray(tracks) ? tracks : []).slice(0, 2000)) {
+    if (!t || !/^\d{1,20}$/.test(String(t.did))) continue;
+    const tr = { source: 'deezer', did: String(t.did), title: str(t.title, 200), artist: str(t.artist, 200), preview: okUrl(t.preview), cover: okUrl(t.cover) };
+    if (!tr.title || !tr.preview) continue;
+    tr.dkey = dedupeKey(tr);
+    clean.push(tr);
+  }
+  return clean;
+}
+
 module.exports = {
+  cleanClientTracks,
   importLink,
   parseLink,
   dedupeKey,

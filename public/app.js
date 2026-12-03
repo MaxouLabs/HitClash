@@ -556,6 +556,8 @@ function render() {
   if (!S) return renderHome();
   if (S.phase === 'lobby') return renderLobby();
   if (S.phase === 'preparing') return renderPrep();
+  if (S.mode === 'qui') return S.phase === 'end' ? renderWhoEnd() : renderWho();
+  if (S.mode === 'aveugle') return S.phase === 'end' ? renderBlindEnd() : renderBlind();
   if (S.phase === 'playing') return renderGame();
   if (S.phase === 'end') return renderEnd();
 }
@@ -575,20 +577,41 @@ async function leave() {
 }
 
 // ---------- Accueil ----------
+// Thème du jour du classement à l'aveugle (change chaque jour, différent du bracket du jour)
+function dailyTheme() {
+  const all = [...DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label })), ...ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label }))];
+  const day = Math.floor((Date.now() + 3600e3) / 864e5);
+  return all[(day * 7 + 3) % all.length];
+}
+const HOME_TEXT = {
+  tournoi: { t: ['Vos playlists.', 'Un seul son.'], l: "Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout." },
+  qui: { t: ["C'est le son", 'de qui ?'], l: 'Chacun met sa playlist. Un son passe : devine à qui il appartient.' },
+  aveugle: { t: ['Classe-les', "à l'aveugle."], l: '10 sons arrivent un par un. Place chacun de 1 à 10 sans savoir ce qui vient après.' },
+};
+
 function renderHome() {
   Backdrop.set(null);
   const name = store.get('sc-name') || '';
+  const mode = L.homeMode || store.get('sc-mode') || 'tournoi';
+  L.homeMode = HOME_TEXT[mode] ? mode : 'tournoi';
+  const T = HOME_TEXT[L.homeMode];
+  const theme = dailyTheme();
   $app.innerHTML = `
+  <nav class="modes" aria-label="Choisir un jeu">
+    ${Object.entries(MODES).map(([k, m]) => `<button class="${k === L.homeMode ? 'on' : ''}" data-mode="${k}" type="button">${h(m.label)}</button>`).join('')}
+  </nav>
   <section class="home">
     <div>
-      <h1 class="mega home-title"><span>Vos playlists.</span><span>Un seul son.</span></h1>
-      <p class="lede home-lede">Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout.</p>
+      <h1 class="mega home-title"><span>${h(T.t[0])}</span><span>${h(T.t[1])}</span></h1>
+      <p class="lede home-lede">${h(T.l)}</p>
     </div>
     <form class="home-form" id="homeForm" autocomplete="off">
       <input class="field" id="name" maxlength="16" placeholder="Ton pseudo" value="${h(name)}" aria-label="Ton pseudo" />
       <div class="row">
-        <button class="pill huge" id="create" type="submit">Créer un salon</button>
-        <button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>
+        ${L.homeMode === 'aveugle'
+          ? `<button class="pill huge" id="create" type="submit">Thème du jour : ${h(theme.label)}</button>`
+          : `<button class="pill huge" id="create" type="submit">Créer un salon</button>
+             ${L.homeMode === 'tournoi' ? '<button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>' : ''}`}
       </div>
       <p class="or">Un pote t'a donné un code ?</p>
       <div class="join">
@@ -597,6 +620,38 @@ function renderHome() {
       </div>
     </form>
   </section>
+  ${L.homeMode === 'qui' ? `
+  <section class="presets mode-info">
+    <div class="steps">
+      <div><b>1</b><p>Chacun ajoute sa playlist, ou tape ses artistes préférés. Il faut au moins 2 joueurs.</p></div>
+      <div><b>2</b><p>Un son passe. Tu devines de quelle playlist il vient. Attention aux intrus, ils ne sont chez personne.</p></div>
+      <div><b>3</b><p>2 points par bonne réponse. Et 1 point chaque fois que ton son piège quelqu'un.</p></div>
+    </div>
+    ${howToPlaylists()}
+  </section>` : L.homeMode === 'aveugle' ? `
+  <section class="presets">
+    <button class="daily" data-kind="${theme.kind}" data-id="${theme.id}">
+      <img class="daily-img" data-cover-key="${theme.kind === 'decade' ? 'decade-' : 'genre-'}${theme.id}" alt="" />
+      <span class="daily-text">
+        <span class="daily-kicker">Thème du jour</span>
+        <span class="mega daily-name">${h(theme.label)}</span>
+        <span class="lede">10 sons de ce thème, un par un. Un nouveau thème chaque jour.</span>
+        <span class="pill daily-go">Jouer ce thème</span>
+      </span>
+    </button>
+    <h2 class="h2 presets-title">Par décennie</h2>
+    <div class="pcards">${DECADES.map((d) => `
+      <button class="pcard" data-kind="decade" data-id="${d.id}"><span class="pimg"><img data-cover-key="decade-${d.id}" alt="" /></span><span class="plabel">${h(d.label)}</span></button>`).join('')}
+    </div>
+    <h2 class="h2 presets-title">Par genre</h2>
+    <div class="pcards">${GENRES.map((g) => `
+      <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
+    </div>
+    <h2 class="h2 presets-title">Par thème</h2>
+    <div class="pcards">${THEMES.map((g) => `
+      <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
+    </div>
+  </section>` : `
   <section class="presets">
     <button class="daily" data-kind="daily" data-id="daily">
       <img class="daily-img" data-cover-key="daily" alt="" />
@@ -629,12 +684,18 @@ function renderHome() {
     <div class="pcards">${THEMES.map((g) => `
       <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
     </div>
-  </section>`;
+  </section>`}`;
+  $app.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    L.homeMode = b.dataset.mode;
+    store.set('sc-mode', L.homeMode);
+    renderHome();
+  }));
   Presets.fillCovers();
   for (const [k, url] of Object.entries(Presets.covers)) document.querySelectorAll(`[data-cover-key="${k}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
   $app.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => startPreset(b.dataset.kind, b.dataset.id)));
   // « Choisis ton artiste » : salon normal, puis on met le curseur directement dans le champ artiste
-  document.getElementById('ownArtist').onclick = () => {
+  const own = document.getElementById('ownArtist');
+  if (own) own.onclick = () => {
     const n = getName();
     if (!n) return;
     L.focusArtist = true;
@@ -659,8 +720,8 @@ function renderHome() {
     toast('Chargement du tournoi…');
     try {
       const data = await Presets.load(kind, id);
-      if (data.tracks.length < 16) throw new Error('Pas assez de sons pour ce tournoi');
-      const c = await call('create', { name: n });
+      if (data.tracks.length < 16) throw new Error('Pas assez de sons pour ce thème');
+      const c = await call('create', { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' });
       if (c.error) throw new Error(c.error);
       store.set('sc-session', { code: c.code, pid: c.pid, secret: c.secret });
       const r = await call('addTracks', { source: 'deezer', type: 'playlist', id: data.id, name: data.name, cover: data.cover, tracks: data.tracks, preset: true });
@@ -680,10 +741,12 @@ function renderHome() {
   document.getElementById('homeForm').onsubmit = (e) => {
     e.preventDefault();
     if (document.getElementById('code').value.trim().length === 4) return join();
+    if (L.homeMode === 'aveugle') return startPreset(theme.kind, String(theme.id));
     const n = getName();
-    if (n) enter('create', { name: n });
+    if (n) enter('create', { name: n, mode: L.homeMode });
   };
-  document.getElementById('solo').onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true }); };
+  const soloBtn = document.getElementById('solo');
+  if (soloBtn) soloBtn.onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true }); };
   document.getElementById('join').onclick = join;
   if (urlRoom) document.getElementById('create').textContent = 'Rejoindre le salon ' + urlRoom.toUpperCase();
   if (!name) $name.focus();
@@ -702,7 +765,10 @@ function renderLobby() {
   const host = isHost();
   const total = S.players.reduce((a, p) => a + p.songs, 0);
   const meP = me();
-  const ready = (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
+  const mode = S.mode || 'tournoi';
+  const ready = mode === 'qui' ? S.players.length >= 2 && S.players.every((p) => p.songs > 0)
+    : mode === 'aveugle' ? total >= 10
+    : (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
   const enough = true; // on peut lancer seul : la partie se joue alors comme en solo
   const invite = location.origin + '/?r=' + S.code;
   const free = 4 - S.players.length;
@@ -731,9 +797,9 @@ function renderLobby() {
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
         <div>
-          <p class="dim">Tournoi tout prêt</p>
+          <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : 'Tournoi tout prêt'}</p>
           <h2 class="big">${h(S.preset.name.replace('Bracket du jour : ', ''))}</h2>
-          <p class="dim">${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}. Invite tes potes avec le code, ou lance tout seul.</p>
+          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. Chacun fait son classement, puis on compare.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`} Invite tes potes avec le code, ou lance tout seul.</p>
         </div>
       </div>` : `
       <div class="panel-block">
@@ -747,6 +813,7 @@ function renderLobby() {
           <input class="field" id="artistQ" placeholder="Ou tape un artiste : Radiohead, Damso…" autocomplete="off" aria-label="Ajouter les sons d'un artiste" />
           <div class="suggest" id="suggest"></div>
         </div>
+        ${mode === 'qui' ? howToPlaylists() : ''}
         ${(S.myLinks || []).length ? `<ul class="links">
           ${S.myLinks.map((l, i) => `
             <li>
@@ -758,15 +825,15 @@ function renderLobby() {
         </ul>` : ''}
       </div>`}
 
-      <div class="panel-block">
-        <h2 class="h2">Durée de la partie</h2>
-        ${sizePicker(host)}
-      </div>
+      ${mode === 'aveugle' ? '' : `<div class="panel-block">
+        <h2 class="h2">${mode === 'qui' ? 'Nombre de sons' : 'Durée de la partie'}</h2>
+        ${mode === 'qui' ? whoRoundsPicker(host) : sizePicker(host)}
+      </div>`}
 
       <div class="start-zone">
         ${host
-          ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>Lancer le tournoi</button>
-             <span class="dim">${!ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
+          ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>${mode === 'tournoi' ? 'Lancer le tournoi' : 'Lancer la partie'}</button>
+             <span class="dim">${mode === 'qui' && S.players.length < 2 ? 'Il faut au moins 2 joueurs : donne le code à tes potes.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
           : `<span class="dim">Le maître du jeu lancera le tournoi quand tout le monde sera prêt.</span>`}
       </div>
     </div>
@@ -802,6 +869,7 @@ function renderLobby() {
   bindArtistPicker(keepA);
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
+  if (host) $app.querySelectorAll('[data-rounds]').forEach((b) => (b.onclick = () => call('settings', { rounds: +b.dataset.rounds })));
   const copy = document.getElementById('copy');
   if (copy) copy.onclick = () => {
     navigator.clipboard?.writeText(invite).then(() => toast('Lien copié, envoie-le à tes potes'), () => prompt('Copie ce lien :', invite));
@@ -810,7 +878,12 @@ function renderLobby() {
   if (start) start.onclick = async () => {
     start.disabled = true;
     unlockAudio();
-    const r = await call('start');
+    let data = {};
+    if (S.mode === 'qui') {
+      toast('Préparation des intrus…');
+      data = { decoys: await loadDecoys() };
+    }
+    const r = await call('start', data);
     if (r.error) { toast(r.error, 'error'); start.disabled = false; }
   };
 }
@@ -1651,7 +1724,8 @@ async function shareImage() {
   btn.disabled = false;
 }
 
-render();
+// premier affichage une fois modes.js chargé (écrans des autres jeux)
+window.addEventListener('DOMContentLoaded', () => render());
 
 // Pas de glisser-déposer des pochettes (évite les images « fantômes » quand on clique en bougeant)
 document.addEventListener('dragstart', (e) => { if (e.target && e.target.tagName === 'IMG') e.preventDefault(); });

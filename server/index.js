@@ -6,8 +6,9 @@ const crypto = require('crypto');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
-const { importLink, parseLink, dedupeKey, deezerFreshPreview, DEMO } = require('./importers');
+const { importLink, parseLink, dedupeKey, deezerFreshPreview, cleanClientTracks, DEMO } = require('./importers');
 const { Room, audioRegistry } = require('./game');
+const { WhoRoom, BlindRoom } = require('./modes');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -143,9 +144,11 @@ io.on('connection', (socket) => {
     }
   };
 
-  socket.on('create', safe(({ name, solo }, ack) => {
+  socket.on('create', safe(({ name, solo, mode }, ack) => {
     const code = newCode();
-    const r = new Room(code, { solo: !!solo }, broadcast);
+    // trois jeux : le tournoi, « C'est le son de qui ? » et le classement à l'aveugle
+    const Cls = mode === 'qui' ? WhoRoom : mode === 'aveugle' ? BlindRoom : Room;
+    const r = new Cls(code, { solo: !!solo && mode !== 'qui' }, broadcast);
     rooms.set(code, r);
     const pid = crypto.randomUUID();
     const secret = crypto.randomBytes(12).toString('hex');
@@ -211,14 +214,7 @@ io.on('connection', (socket) => {
     if (source !== 'deezer' || !/^\d{1,20}$/.test(String(id)) || !Array.isArray(tracks)) throw new Error('Playlist invalide');
     const str = (v, n) => String(v == null ? '' : v).slice(0, n);
     const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.(dzcdn\.net|deezer\.com)\//i.test(u) ? u.slice(0, 600) : null);
-    const clean = [];
-    for (const t of tracks.slice(0, 2000)) {
-      if (!t || !/^\d{1,20}$/.test(String(t.did))) continue;
-      const tr = { source: 'deezer', did: String(t.did), title: str(t.title, 200), artist: str(t.artist, 200), preview: okUrl(t.preview), cover: okUrl(t.cover) };
-      if (!tr.title || !tr.preview) continue;
-      tr.dkey = dedupeKey(tr);
-      clean.push(tr);
-    }
+    const clean = cleanClientTracks(tracks);
     if (!clean.length) throw new Error('Aucun morceau avec extrait trouvé dans cette playlist');
     if (preset) {
       // un tournoi tout prêt remplace les playlists du maître du jeu
@@ -240,17 +236,20 @@ io.on('connection', (socket) => {
     broadcast(r);
   }));
 
-  socket.on('settings', safe(({ size }) => {
+  socket.on('settings', safe(({ size, rounds }) => {
     const r = room();
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') return;
-    if (['courte', 'moyenne', 'longue'].includes(size) && r.sizeAllowed(size)) r.settings.size = size;
+    if (r.mode === 'qui') {
+      if ([10, 15, 20, 30].includes(rounds)) r.settings.rounds = rounds;
+    } else if (['courte', 'moyenne', 'longue'].includes(size) && r.sizeAllowed(size)) r.settings.size = size;
     broadcast(r);
   }));
 
-  socket.on('start', safe(async (_, ack) => {
+  socket.on('start', safe(async (data, ack) => {
     const r = room();
     if (!r) throw new Error('Salon introuvable');
-    const p = r.start(socket.data.pid);
+    // « C'est le son de qui ? » : les intrus (sons de personne) sont choisis par le navigateur du maître du jeu
+    const p = r.mode === 'qui' ? r.start(socket.data.pid, { decoys: cleanClientTracks((data || {}).decoys).slice(0, 300) }) : r.start(socket.data.pid);
     ack && ack({ ok: true });
     await p;
   }));
@@ -279,6 +278,22 @@ io.on('connection', (socket) => {
     const r = room();
     if (!r) return;
     r.hostReveal(socket.data.pid, action === 'vote' ? 'vote' : 'next');
+  }));
+
+  // C'est le son de qui ? : ma réponse (un joueur ou « intrus »)
+  socket.on('guess', safe(({ id, target }, ack) => {
+    const r = room();
+    if (!r || r.mode !== 'qui' || !r.q || r.q.id !== id) throw new Error('Cette question est terminée');
+    r.guess(socket.data.pid, String(target));
+    ack && ack({ ok: true });
+  }));
+
+  // Classement à l'aveugle : je place le son à la place n
+  socket.on('place', safe(({ slot }, ack) => {
+    const r = room();
+    if (!r || r.mode !== 'aveugle') throw new Error('Partie introuvable');
+    r.place(socket.data.pid, Number(slot));
+    ack && ack({ ok: true });
   }));
 
   socket.on('joker', safe(({ key }, ack) => {
