@@ -46,15 +46,18 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
       if (m.status === 'voting' && c.votedFor !== tag && !m.voted.includes(S.you)) {
         c.votedFor = tag;
         if (c === clients[0]) { matches++; if (m.tiebreak) ties++; }
-        const picks = [...m.candidates].sort(() => Math.random() - 0.5).slice(0, m.slots);
+        if (!c.jokerTried && m.jokerable && m.jokerable.length && Math.random() < 0.3) {
+          c.jokerTried = true;
+          const j = await call(c.s, 'joker', { key: m.jokerable[0] });
+          if (j && j.ok) jokers++;
+          await new Promise((r) => setTimeout(r, 30));
+        }
+        const M = c.state.match;
+        const saved = M.tiebreak ? [] : M.saved || [];
+        const need = M.tiebreak ? M.slots : M.keep - saved.length;
+        const picks = [...M.candidates].filter((k) => !saved.includes(k)).sort(() => Math.random() - 0.5).slice(0, need);
         const r = await call(c.s, 'vote', { matchId: m.id, picks });
         if (r && r.error && !/terminé/.test(r.error)) throw new Error('vote: ' + r.error);
-      }
-      if (m.status === 'result' && m.myLosers && m.myLosers.length && !c.jokerTried && Math.random() < 0.3) {
-        c.jokerTried = true;
-        const r = await call(c.s, 'joker', { key: m.myLosers[0] });
-        if (r && r.ok) jokers++;
-        else if (r && r.error) console.log('joker refusé:', r.error);
       }
     }
   }

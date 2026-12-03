@@ -11,11 +11,10 @@ const BRACKET = 16; // taille du tableau final
 const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
 
 const F = process.env.FAST === '1' ? 0.02 : 1; // accéléré pour les tests automatiques
-const RESULT_MS_GROUP = 6500 * F; // fenêtre de résultat (et de joker) en multi
+const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
 const RESULT_MS_SOLO = 2200 * F;
 const RESULT_MS_DUEL = 4000 * F;
 const REVEAL_MS = 5000 * F; // chaque son joue 5 s pendant le défilement (synchronisé pour tous)
-const JOKER_EXTRA_MS = 3500 * F;
 
 // Registre audio global : clé du son -> infos pour retrouver l'extrait
 const audioRegistry = new Map();
@@ -372,8 +371,10 @@ class Room {
     if (!m || m.status !== 'voting' || this.phase !== 'playing') return;
     if (!this.players.has(pid)) return;
     if (!Array.isArray(picks)) return;
-    const uniq = [...new Set(picks)].filter((k) => m.candidates.includes(k));
-    if (uniq.length !== m.slots) throw new Error(`Choisis exactement ${m.slots} son${m.slots > 1 ? 's' : ''}`);
+    const uniq = [...new Set(picks)].filter((k) => m.candidates.includes(k) && (m.tiebreak || !m.saved.includes(k)));
+    // un son qualifié par un joker n'a plus besoin de votes : il reste une place de moins à choisir
+    const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
+    if (uniq.length < need || uniq.length > m.slots) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
     m.votes[pid] = uniq;
     this.checkAllVoted();
     this.emit(this);
@@ -389,13 +390,24 @@ class Room {
 
   resolve() {
     const m = this.match;
+    if (!m.tiebreak && m.saved.length) {
+      m.winners.push(...m.saved);
+      m.candidates = m.candidates.filter((k) => !m.saved.includes(k));
+      m.slots = m.keep - m.saved.length;
+    }
     const count = {};
     for (const k of m.candidates) count[k] = 0;
     for (const [pid, picks] of Object.entries(m.votes)) {
       if (!this.players.get(pid)?.connected) continue;
       for (const k of picks) count[k]++;
     }
-    if (!m.tiebreak) for (const k of m.candidates) m.tally[k] = count[k];
+    if (!m.tiebreak) {
+      for (const k of m.keys) m.tally[k] = 0;
+      for (const [pid, picks] of Object.entries(m.votes)) {
+        if (!this.players.get(pid)?.connected) continue;
+        for (const k of picks) m.tally[k] = (m.tally[k] || 0) + 1;
+      }
+    }
     else for (const k of m.candidates) m.tally[k] = (m.tally[k] || 0) + count[k] / 10;
 
     const sorted = [...m.candidates].sort((a, b) => count[b] - count[a]);
@@ -437,30 +449,26 @@ class Room {
     this.timer = setTimeout(() => this.finishMatch(), ms);
   }
 
-  // Joker : sauver un de ses sons éliminés (phase de poules uniquement, 1 par partie)
+  // Joker (1 par partie, en poules) : pendant le vote, il qualifie directement un son.
+  // Avec ses playlists : seulement un de ses propres sons. Tournoi tout prêt : n'importe quel son.
+  canJoker(pid, key) {
+    const m = this.match;
+    const p = this.players.get(pid);
+    if (!m || !p || this.solo || !p.joker || this.stage !== 'group') return false;
+    if (m.status !== 'voting' || m.tiebreak || !m.keys.includes(key) || m.saved.includes(key)) return false;
+    if (m.saved.length >= m.keep - 1) return false; // le vote doit toujours compter
+    return this.preset ? true : this.pool.get(key).owners.includes(pid);
+  }
+
   useJoker(pid, key) {
     const m = this.match;
     const p = this.players.get(pid);
-    if (!m || !p || this.solo) return;
-    if (this.stage !== 'group' || m.status !== 'result') throw new Error('Le joker ne sert que pendant les poules');
-    if (!p.joker) throw new Error('Tu as déjà utilisé ton joker');
-    if (!m.losers.includes(key)) return;
-    const song = this.pool.get(key);
-    if (!song || !song.owners.includes(pid)) return;
-    // Le son sauvé prend la place du son qualifié le moins voté
-    const replaceable = m.winners.filter((k) => !m.saved.includes(k));
-    if (!replaceable.length) throw new Error('Plus de place à prendre dans cette poule');
-    const min = Math.min(...replaceable.map((k) => m.tally[k] || 0));
-    const out = shuffle(replaceable.filter((k) => (m.tally[k] || 0) === min))[0];
-    m.winners = m.winners.map((k) => (k === out ? key : k));
-    m.losers = m.losers.map((k) => (k === key ? out : k));
-    m.saved.push(key);
-    m.bumped = [...(m.bumped || []), out];
+    if (!this.canJoker(pid, key)) {
+      if (p && !p.joker) throw new Error('Tu as déjà utilisé ton joker');
+      throw new Error('Joker impossible sur ce son');
+    }
     p.joker = false;
-    // on prolonge un peu l'affichage pour que tout le monde voie le sauvetage
-    clearTimeout(this.timer);
-    m.resultEnds = Date.now() + JOKER_EXTRA_MS;
-    this.timer = setTimeout(() => this.finishMatch(), JOKER_EXTRA_MS);
+    m.saved.push(key);
     this.emit(this);
   }
 
@@ -559,18 +567,18 @@ class Room {
         revealMs: m.status === 'reveal' ? Math.max(0, m.revealEnds - Date.now()) : 0,
         voted: Object.keys(m.votes),
         myVote: m.votes[pid] || null,
+        saved: m.saved,
+        // sons sur lesquels JE peux poser mon joker (personne d'autre ne voit cette liste)
+        jokerable: m.keys.filter((k) => this.canJoker(pid, k)),
       };
       if (m.status === 'result') {
         st.match.tally = m.tally;
         st.match.winners = m.winners;
         st.match.losers = m.losers;
         st.match.saved = m.saved;
-        st.match.bumped = m.bumped || [];
+
         st.match.randomTie = !!m.randomTie;
         st.match.resultMs = Math.max(0, m.resultEnds - Date.now());
-        // uniquement MES sons éliminés (pour le bouton joker) : l'anonymat est préservé
-        if (me && me.joker && this.stage === 'group' && !this.solo)
-          st.match.myLosers = m.losers.filter((k) => this.pool.get(k).owners.includes(pid));
       }
     }
     if (this.bracket.length && (this.phase === 'playing' || this.phase === 'end')) {

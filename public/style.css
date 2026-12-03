@@ -278,7 +278,7 @@ h1, h2, h3, p { margin: 0; }
 .tile .a { color: var(--dim); font-size: 15px; }
 .tile.sel .art { box-shadow: 0 0 0 3px var(--black), 0 0 0 6px var(--white); transform: scale(0.97); }
 .tile .check {
-  position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%;
+  position: absolute; top: 10px; left: 10px; width: 34px; height: 34px; border-radius: 50%;
   background: var(--white); color: var(--black); display: grid; place-items: center; font-weight: 900;
   transform: scale(0); transition: transform 0.25s var(--ease);
 }
@@ -299,6 +299,19 @@ h1, h2, h3, p { margin: 0; }
 .tile.out { opacity: 0.32; filter: grayscale(0.9); }
 .tile.out.mine { opacity: 0.85; filter: none; }
 .tile .votes { font-size: 14px; color: var(--dim); margin-left: 6px; }
+/* Joker : discret, en haut à droite de la pochette, visible au survol */
+.joker-btn, .joker-tag {
+  position: absolute; top: 10px; right: 10px; z-index: 2; white-space: nowrap;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em; padding: 5px 11px; border-radius: 99px;
+  background: rgba(0,0,0,.62); color: var(--gold); border: 1px solid rgba(255,209,102,.45);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.joker-btn { cursor: pointer; opacity: 0; transform: translateY(-3px); transition: opacity 0.2s, transform 0.2s, background 0.2s; }
+.tile:hover .joker-btn, .joker-btn.armed, .joker-btn:focus-visible { opacity: 1; transform: none; }
+.joker-btn:hover { background: rgba(0,0,0,.8); }
+.joker-btn.armed { background: var(--gold); color: var(--black); border-color: var(--gold); }
+@media (hover: none) { .joker-btn { opacity: 0.9; transform: none; } }
+.tile.jokered .art { box-shadow: 0 0 0 2px var(--gold); }
 .save { display: block; width: 100%; margin-top: 10px; border: 0; border-radius: 99px; padding: 11px; background: var(--gold); color: var(--black); font-weight: 800; cursor: pointer; animation: nudge 1.2s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: scale(1.04); } }
 .waiting { margin-top: 26px; color: var(--dim); font-size: 16px; }

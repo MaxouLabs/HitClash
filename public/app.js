@@ -707,7 +707,8 @@ function renderGame() {
   }
   if (m.status === 'result') L.resultMs = m.resultMs;
 
-  const sig = [key, L.stage, m.status, m.status === 'result' ? (m.saved || []).join() + (m.myLosers || []).join() : ''].join('|');
+  if (!m.tiebreak) for (const k of m.saved || []) if (L.picks.delete(k)) L.submitted = false;
+  const sig = [key, L.stage, m.status, (m.saved || []).join(), (m.jokerable || []).length, L.jokerArm || ''].join('|');
   if (sig === L.sig) {
     if (L.stage === 'reel') updateReel(m);
     return updateDynamic();
@@ -802,31 +803,40 @@ function updateReel(m) {
   pre.src = s.cover || PH;
 }
 
+// nombre de sons à choisir : un son qualifié par un joker libère une place
+const needPicks = (m) => (m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
+
 function tileView(s, m) {
   const res = m.status === 'result';
-  const isCand = m.candidates.includes(s.key);
+  const saved = (m.saved || []).includes(s.key);
+  const isCand = m.candidates.includes(s.key) && !(saved && !m.tiebreak);
   let cls = 'tile';
   let foot = '';
+  let corner = '';
   if (res) {
     const win = m.winners.includes(s.key);
-    const saved = (m.saved || []).includes(s.key);
-    const bumped = (m.bumped || []).includes(s.key);
-    const mine = (m.myLosers || []).includes(s.key) && S.myJoker;
     cls += win ? ' win' : ' out';
-    if (mine) cls += ' mine';
     const n = Math.floor(m.tally[s.key] || 0);
-    const tag = saved ? '<span class="tag saved">Sauvé par un joker</span>' : win ? '<span class="tag win">Qualifié</span>' : bumped ? '<span class="tag out">Remplacé</span>' : '<span class="tag out">Éliminé</span>';
-    foot = `<div>${tag}${S.solo ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
-    if (mine) foot += `<button class="save" data-save="${h(s.key)}">Sauver ce son avec mon joker</button>`;
+    const tag = saved ? '<span class="tag saved">Qualifié par un joker</span>' : win ? '<span class="tag win">Qualifié</span>' : '<span class="tag out">Éliminé</span>';
+    foot = `<div>${tag}${S.solo || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
+  } else if (saved && !m.tiebreak) {
+    cls += ' locked jokered';
+    corner = '<span class="joker-tag">Qualifié par un joker</span>';
   } else if (!isCand) {
     cls += ' locked';
     foot = '<div><span class="tag win">Déjà qualifié</span></div>';
-  } else if (L.picks.has(s.key)) cls += ' sel';
+  } else {
+    if (L.picks.has(s.key)) cls += ' sel';
+    if ((m.jokerable || []).includes(s.key)) {
+      corner = `<button class="joker-btn ${L.jokerArm === s.key ? 'armed' : ''}" data-joker="${h(s.key)}" title="Qualifie directement ce son (une fois par partie)">${L.jokerArm === s.key ? 'Confirmer le joker' : 'Joker'}</button>`;
+    }
+  }
   return `
   <div class="${cls}" data-key="${h(s.key)}" data-cover="${h(s.cover || '')}" ${!res && isCand ? 'data-pick="1"' : ''}>
     <div class="art">
       <img src="${img(s.cover)}" alt="" loading="lazy" onerror="this.src='${PH}'" />
       <span class="check">✓</span>
+      ${corner}
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
     </div>
@@ -840,7 +850,6 @@ function voteBar(m) {
   if (m.status === 'result') {
     let note = '';
     if (m.randomTie) note = '<p class="notice">Égalité parfaite même après le revote : tirage au sort.</p>';
-    if ((m.saved || []).length) note += '<p class="notice">Un joueur a utilisé son joker pour sauver un son.</p>';
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
   const tie = m.tiebreak ? `<p class="notice">Égalité. Revotez seulement entre les sons à égalité : il en reste ${m.slots} à garder.</p>` : '';
@@ -918,7 +927,7 @@ function bindGame(m) {
     });
     el.addEventListener('mouseleave', () => { if (Player.curKey === k && canHover()) Player.stop(); });
     if (el.dataset.pick) el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-play]') || e.target.closest('[data-save]')) return;
+      if (e.target.closest('[data-play]') || e.target.closest('[data-joker]')) return;
       togglePick(k);
     });
   });
@@ -929,12 +938,19 @@ function bindGame(m) {
     if (tile && tile.dataset.cover) Backdrop.set(tile.dataset.cover);
     Player.curKey === k ? Player.stop() : Player.play(k, 15000);
   }));
-  $app.querySelectorAll('[data-save]').forEach((b) => (b.onclick = async (e) => {
+  $app.querySelectorAll('[data-joker]').forEach((b) => (b.onclick = async (e) => {
     e.stopPropagation();
-    b.disabled = true;
-    const r = await call('joker', { key: b.dataset.save });
+    const k = b.dataset.joker;
+    if (L.jokerArm !== k) {
+      L.jokerArm = k;
+      clearTimeout(L.jokerTimer);
+      L.jokerTimer = setTimeout(() => { L.jokerArm = null; if (S && S.phase === 'playing') renderGame(); }, 3000);
+      return renderGame();
+    }
+    L.jokerArm = null;
+    clearTimeout(L.jokerTimer);
+    const r = await call('joker', { key: k });
     if (r.error) toast(r.error, 'error');
-    else toast('Son sauvé');
   }));
   const sub = document.getElementById('submit');
   if (sub) sub.onclick = submitVote;
@@ -946,8 +962,8 @@ function togglePick(k) {
   if (L.submitted) L.submitted = false; // on modifie son vote
   if (L.picks.has(k)) L.picks.delete(k);
   else {
-    if (m.slots === 1) L.picks.clear();
-    else if (L.picks.size >= m.slots) return toast(`Tu as déjà choisi ${m.slots} sons, retire-en un d'abord`);
+    if (needPicks(m) === 1) L.picks.clear();
+    else if (L.picks.size >= needPicks(m)) return toast(`Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
     L.picks.add(k);
   }
   // Duel : un clic suffit pour voter
@@ -960,7 +976,7 @@ function togglePick(k) {
 
 async function submitVote() {
   const m = S.match;
-  if (L.picks.size !== m.slots) return toast(`Choisis ${m.slots} son${m.slots > 1 ? 's' : ''}`);
+  if (L.picks.size !== needPicks(m)) return toast(`Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
   L.submitted = true;
   updateDynamic();
   const r = await call('vote', { matchId: m.id, picks: [...L.picks] });
@@ -990,10 +1006,10 @@ function updateDynamic() {
   const pc = document.getElementById('pickCount');
   if (pc) pc.innerHTML = duel
     ? (L.submitted ? 'Vote envoyé. Tu peux encore changer d’avis.' : 'Clique sur ton son préféré. Survole pour réécouter.')
-    : `${L.picks.size}/${m.slots}<small class="hover-hint">Survole un son pour le réécouter</small>`;
+    : `${L.picks.size}/${needPicks(m)}<small class="hover-hint">Survole un son pour le réécouter</small>`;
   const sub = document.getElementById('submit');
   if (sub) {
-    sub.disabled = L.picks.size !== m.slots || L.submitted;
+    sub.disabled = L.picks.size !== needPicks(m) || L.submitted;
     sub.textContent = L.submitted ? 'Vote envoyé' : 'Valider';
   }
   const w = document.getElementById('waiting');
