@@ -145,6 +145,18 @@ h1, h2, h3, p { margin: 0; }
 .daily .mega { font-size: clamp(46px, 7vw, 120px); overflow-wrap: anywhere; }
 .daily-go { align-self: flex-start; margin-top: 6px; pointer-events: none; }
 .presets-title { margin: 56px 0 18px; }
+.random {
+  width: 100%; margin-top: 16px; display: flex; align-items: center; gap: 22px; text-align: left; cursor: pointer;
+  background: rgba(255,255,255,.05); border: 0; border-radius: 22px; padding: 22px clamp(16px, 2.5vw, 28px); transition: background 0.25s;
+}
+.random:hover { background: rgba(255,255,255,.09); }
+.dice { font-size: 54px; line-height: 1; transition: transform 0.5s var(--ease); }
+.random:hover .dice { transform: rotate(180deg); }
+.random-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.random-text b { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-stretch: 85%; }
+.random-go { pointer-events: none; }
+.seg.one { grid-template-columns: 1fr; max-width: 260px; }
+.seg button.off b, .seg button.off span { opacity: 0.35; }
 .pcards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
 .pcard { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .pimg { display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #161616; }
@@ -357,6 +369,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 860px) {
+  .random { flex-wrap: wrap; }
   .daily { grid-template-columns: 1fr; }
   .pcards { grid-template-columns: repeat(2, 1fr); }
   .preset-block { flex-direction: column; align-items: flex-start; }

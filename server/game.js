@@ -146,6 +146,26 @@ class Room {
     this.rebuildTracks(p);
   }
 
+  // Nombre de sons DIFFÉRENTS disponibles (doublons entre joueurs comptés une seule fois)
+  availableCount() {
+    const seen = new Set();
+    for (const p of this.players.values()) {
+      if (!p.connected && this.phase === 'lobby') continue;
+      for (const t of p.tracks) seen.add(t.dkey);
+    }
+    return seen.size;
+  }
+
+  // Une durée n'est proposée que s'il y a assez de sons ; sinon on prend la plus longue possible
+  sizeAllowed(size) {
+    return this.availableCount() >= (SIZES[size] || Infinity);
+  }
+  fixSize() {
+    if (this.sizeAllowed(this.settings.size)) return;
+    const ok = ['longue', 'moyenne', 'courte'].find((k) => this.sizeAllowed(k));
+    this.settings.size = ok || 'courte';
+  }
+
   rebuildTracks(p) {
     const seen = new Set();
     p.tracks = [];
@@ -171,6 +191,7 @@ class Room {
         throw new Error('Chaque joueur doit ajouter au moins une playlist');
     }
 
+    this.fixSize();
     this.reset();
     this.phase = 'preparing';
     this.prep = { done: 0, target: 0, message: 'Mélange des playlists…' };
@@ -238,6 +259,9 @@ class Room {
     while (size * 2 <= ok.length) size *= 2;
     if (ok.length < BRACKET) throw new Error(`Seulement ${ok.length} sons avec un extrait audio. Il en faut au moins ${BRACKET}.`);
 
+    if (size < goal && size < target) {
+      this.notice = { type: 'info', text: `${ok.length} sons avaient un extrait audio : la partie se joue avec ${size} sons.` };
+    }
     for (const t of ok.slice(0, size)) {
       const key = trackKey(t);
       this.pool.set(key, {
@@ -495,6 +519,7 @@ class Room {
       hostId: this.hostId,
       you: pid,
       settings: this.settings,
+      available: this.phase === 'lobby' ? this.availableCount() : undefined,
       sizes: SIZES,
       notice: this.notice,
       players: [...this.players.values()].map((p) => ({

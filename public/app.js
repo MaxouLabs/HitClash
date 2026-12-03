@@ -131,6 +131,7 @@ const Presets = {
     return a;
   },
   async load(kind, id) {
+    if (kind === 'random') return this.random();
     if (kind === 'daily') {
       const a = await this.daily();
       const top = await Deezer.jsonp(`https://api.deezer.com/artist/${a.id}/top?limit=100`);
@@ -144,6 +145,41 @@ const Presets = {
     const g = GENRES.find((x) => String(x.id) === String(id));
     const c = await Deezer.jsonp(`https://api.deezer.com/chart/${id}/tracks?limit=100`);
     return { id: String(id), name: g.label, cover: this.covers['genre-' + id], tracks: (c.data || []).filter((t) => t.preview).map((t) => mapDz(t)) };
+  },
+  // Mélange aléatoire : des sons piochés au hasard dans plein de sources différentes, jamais les mêmes
+  async random() {
+    const mix = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+    const sources = mix([
+      ...DECADES.map((d) => ({ kind: 'playlist', id: d.id })),
+      ...GENRES.map((g) => ({ kind: 'chart', id: g.id })),
+      ...mix(DAILY_ARTISTS).slice(0, 6).map((name) => ({ kind: 'artist', name })),
+    ]).slice(0, 10);
+    const lists = await Promise.all(sources.map(async (src) => {
+      try {
+        if (src.kind === 'playlist') return (await Deezer.importList('playlist', src.id)).tracks;
+        if (src.kind === 'chart') {
+          const c = await Deezer.jsonp(`https://api.deezer.com/chart/${src.id}/tracks?limit=100`);
+          return (c.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+        }
+        const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(src.name) + '&limit=1');
+        if (!a.data || !a.data[0]) return [];
+        const top = await Deezer.jsonp(`https://api.deezer.com/artist/${a.data[0].id}/top?limit=50`);
+        return (top.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+      } catch { return []; }
+    }));
+    const seen = new Set();
+    const tracks = [];
+    // on prend un peu de chaque source, puis on mélange tout
+    for (const list of lists) {
+      for (const t of mix(list).slice(0, 36)) {
+        const k = (t.title + '|' + t.artist).toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        tracks.push(t);
+      }
+    }
+    const all = mix(tracks).slice(0, 320);
+    return { id: String(Date.now()), name: 'Playlist aléatoire', cover: all[0] && all[0].cover, tracks: all };
   },
   // pochettes des cartes, chargées après l'affichage de l'accueil
   async fillCovers() {
@@ -409,6 +445,11 @@ function renderHome() {
         <span class="pill daily-go">Jouer ce tournoi</span>
       </span>
     </button>
+    <button class="random" data-kind="random" data-id="random">
+      <span class="dice" aria-hidden="true">⚄</span>
+      <span class="random-text"><b>Playlist aléatoire</b><span class="dim">Une playlist de sons au hasard, tous styles et toutes époques. Elle est différente à chaque fois.</span></span>
+      <span class="pill ghost random-go">Lancer au hasard</span>
+    </button>
     <h2 class="h2 presets-title">Par décennie</h2>
     <div class="pcards">${DECADES.map((d) => `
       <button class="pcard" data-kind="decade" data-id="${d.id}"><span class="pimg"><img data-cover-key="decade-${d.id}" alt="" /></span><span class="plabel">${h(d.label)}</span></button>`).join('')}
@@ -481,7 +522,7 @@ function renderLobby() {
   const host = isHost();
   const total = S.players.reduce((a, p) => a + p.songs, 0);
   const meP = me();
-  const ready = S.preset ? total > 0 : S.players.every((p) => p.songs > 0);
+  const ready = (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
   const enough = S.preset || S.solo || S.players.length >= 2;
   const invite = location.origin + '/?r=' + S.code;
   const free = 4 - S.players.length;
@@ -535,19 +576,13 @@ function renderLobby() {
 
       <div class="panel-block">
         <h2 class="h2">Durée de la partie</h2>
-        <div class="seg" role="radiogroup">
-          ${Object.entries(S.sizes).map(([k, n]) => `
-            <button class="${S.settings.size === k ? 'on' : ''}" data-size="${k}" ${host ? '' : 'disabled'} role="radio" aria-checked="${S.settings.size === k}">
-              <b>${SIZE_INFO[k].label}</b><span>${n} sons, ${SIZE_INFO[k].time}</span>
-            </button>`).join('')}
-        </div>
-        <p class="help">${S.preset ? `${total} sons dans ce tournoi` : `${total} sons ajoutés en tout`}${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}.${S.preset ? '' : ' Chaque joueur fournit la même part.'}${host ? '' : " C'est le maître du jeu qui choisit."}</p>
+        ${sizePicker(host)}
       </div>
 
       <div class="start-zone">
         ${host
           ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>Lancer le tournoi</button>
-             <span class="dim">${!enough ? 'Il faut au moins un autre joueur.' : !ready ? 'Chaque joueur doit ajouter une playlist.' : ''}</span>`
+             <span class="dim">${!enough ? 'Il faut au moins un autre joueur.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : ''}</span>`
           : `<span class="dim">Le maître du jeu lancera le tournoi quand tout le monde sera prêt.</span>`}
       </div>
     </div>
@@ -593,6 +628,30 @@ function renderLobby() {
     const r = await call('start');
     if (r.error) { toast(r.error, 'error'); start.disabled = false; }
   };
+}
+// Durées proposées : une durée n'est cliquable que s'il y a assez de sons différents pour la remplir
+function sizePicker(host) {
+  const avail = S.available || 0;
+  const opts = Object.entries(S.sizes);
+  let html;
+  if (avail < 16) {
+    html = `<p class="help">Il faut au moins 16 sons différents pour lancer un tournoi${avail ? ` (il y en a ${avail})` : ''}.</p>`;
+  } else if (avail < opts[0][1]) {
+    const n = bestSize(avail);
+    html = `<div class="seg one"><button class="on" disabled><b>Express</b><span>${n} sons, env. ${n === 32 ? '8' : '4'} min</span></button></div>
+      <p class="help">${avail} sons différents disponibles : la partie se joue avec ${n} sons. Ajoute des playlists pour des parties plus longues.</p>`;
+  } else {
+    html = `<div class="seg" role="radiogroup">
+      ${opts.map(([k, n]) => {
+        const ok = avail >= n;
+        return `<button class="${S.settings.size === k ? 'on' : ''} ${ok ? '' : 'off'}" data-size="${k}" ${host && ok ? '' : 'disabled'} role="radio" aria-checked="${S.settings.size === k}">
+          <b>${SIZE_INFO[k].label}</b><span>${ok ? `${n} sons, ${SIZE_INFO[k].time}` : `il faut ${n} sons`}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    <p class="help">${avail} sons différents disponibles${S.preset ? '' : '. Chaque joueur fournit la même part'}.${host ? '' : " C'est le maître du jeu qui choisit."}</p>`;
+  }
+  return html;
 }
 function bestSize(n) { let s = 16; while (s * 2 <= n) s *= 2; return s; }
 // Débloque l'audio du navigateur grâce au clic (politique d'autoplay)

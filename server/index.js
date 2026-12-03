@@ -105,6 +105,7 @@ function newCode() {
 
 function broadcast(room) {
   room.touch();
+  if (room.phase === 'lobby') room.fixSize();
   for (const pid of room.players.keys()) {
     const s = sockets.get(pid);
     if (s && s.data.code === room.code) s.emit('state', room.stateFor(pid));
@@ -241,7 +242,7 @@ io.on('connection', (socket) => {
   socket.on('settings', safe(({ size }) => {
     const r = room();
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') return;
-    if (['courte', 'moyenne', 'longue'].includes(size)) r.settings.size = size;
+    if (['courte', 'moyenne', 'longue'].includes(size) && r.sizeAllowed(size)) r.settings.size = size;
     broadcast(r);
   }));
 
