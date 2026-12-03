@@ -312,6 +312,18 @@ h1, h2, h3, p { margin: 0; }
 .tile.out { opacity: 0.32; filter: grayscale(0.9); }
 .tile.out.mine { opacity: 0.85; filter: none; }
 .tile .votes { font-size: 14px; color: var(--dim); margin-left: 6px; }
+/* Revote d'égalité : sons à départager en surbrillance, qualifiés en retrait, éliminés effacés */
+.tile.contender .art { box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 45px rgba(255,255,255,.22); }
+.tile.contender.sel .art { box-shadow: 0 0 0 3px var(--black), 0 0 0 6px var(--white), 0 0 45px rgba(255,255,255,.3); }
+.tile.qualified .art img, .tile.qualified .t, .tile.qualified .a { opacity: 0.5; }
+.tile.qualified .art::after, .tile.gone .art::after { display: none; }
+.q-badge {
+  position: absolute; top: 10px; left: 10px; width: 32px; height: 32px; border-radius: 50%; z-index: 2;
+  background: var(--win); color: var(--black); display: grid; place-items: center; font-weight: 900; font-size: 16px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.4);
+}
+.tile.gone { opacity: 0.12; filter: grayscale(1); pointer-events: none; }
+
 /* Joker : discret, en haut à droite de la pochette, visible au survol */
 .joker-btn, .joker-tag {
   position: absolute; top: 10px; right: 10px; z-index: 2; white-space: nowrap;

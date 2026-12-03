@@ -569,6 +569,8 @@ class Room {
         voted: Object.keys(m.votes),
         myVote: m.votes[pid] || null,
         saved: m.saved,
+        // pendant un revote d'égalité : les sons déjà qualifiés (les autres non candidats sont éliminés)
+        qualified: m.status === 'voting' ? m.winners.slice() : [],
         // sons sur lesquels JE peux poser mon joker (personne d'autre ne voit cette liste)
         jokerable: m.keys.filter((k) => this.canJoker(pid, k)),
       };

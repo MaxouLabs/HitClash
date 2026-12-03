@@ -972,9 +972,13 @@ function tileView(s, m) {
     cls += ' locked jokered';
     corner = '<span class="joker-tag">Qualifié par un joker</span>';
   } else if (!isCand) {
-    cls += ' locked';
-    foot = '<div><span class="tag win">Déjà qualifié</span></div>';
+    // revote d'égalité : déjà qualifié (icône verte) ou déjà éliminé (quasi effacé)
+    if ((m.qualified || []).includes(s.key)) {
+      cls += ' locked qualified';
+      corner = '<span class="q-badge" title="Déjà qualifié">✓</span>';
+    } else cls += ' locked gone';
   } else {
+    if (m.tiebreak) cls += ' contender';
     if (L.picks.has(s.key)) cls += ' sel';
     if ((m.jokerable || []).includes(s.key)) {
       corner = `<button class="joker-btn ${L.jokerArm === s.key ? 'armed' : ''}" data-joker="${h(s.key)}" title="Qualifie directement ce son (une fois par partie)">${L.jokerArm === s.key ? 'Confirmer le joker' : 'Joker'}</button>`;
@@ -1001,7 +1005,7 @@ function voteBar(m) {
     if (m.randomTie) note = '<p class="notice">Égalité parfaite même après le revote : tirage au sort.</p>';
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
-  const tie = m.tiebreak ? `<p class="notice">Égalité. Revotez seulement entre les sons à égalité : il en reste ${m.slots} à garder.</p>` : '';
+  const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>` : '';
   return `${tie}
   <div class="vote-bar">
     <div class="count" id="pickCount"></div>
