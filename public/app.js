@@ -101,14 +101,28 @@ const Deezer = {
 
 // ---------- Tournois tout prêts (sons Deezer, lus par le navigateur) ----------
 const DAILY_ARTISTS = ['Michael Jackson', 'Daft Punk', 'Rihanna', 'Booba', 'Beyoncé', 'Eminem', 'Queen', 'Stromae', 'Drake', 'Aya Nakamura', 'The Weeknd', 'Johnny Hallyday', 'Taylor Swift', 'PNL', 'Bruno Mars', 'Coldplay', 'Ninho', 'Madonna', 'Kanye West', 'Jul', 'Lady Gaga', 'Orelsan', 'ABBA', 'Angèle', 'Linkin Park', 'Nekfeu', 'Dua Lipa', 'Céline Dion', 'Kendrick Lamar', 'Indochine', 'Ed Sheeran', 'Damso', 'Adele', 'Bob Marley', 'SCH', 'Billie Eilish', 'David Guetta', 'Mylène Farmer', 'Travis Scott', 'Gims', 'Prince', 'Ariana Grande', "Sexion d'Assaut", 'The Beatles', 'Justin Bieber', 'IAM', 'Whitney Houston', 'Lomepal', 'Imagine Dragons', 'Shakira', 'Tiakola', 'Elvis Presley', 'Bad Bunny', 'Calogero', 'Nirvana', 'Post Malone', 'Soprano', 'Gazo', 'Phil Collins', 'Daddy Yankee'];
+// q / re : recherche des playlists officielles Deezer du même style, pour varier les sons à chaque partie
 const DECADES = [
-  { label: 'Années 70', id: '1470022445' }, { label: 'Années 80', id: '867825522' }, { label: 'Années 90', id: '878989033' },
-  { label: 'Années 2000', id: '248297032' }, { label: 'Années 2010', id: '14917741483' }, { label: 'Années 2020', id: '13650084141' },
+  { label: 'Années 70', id: '1470022445', q: ['70s', 'années 70'], re: /70/ },
+  { label: 'Années 80', id: '867825522', q: ['80s', 'années 80'], re: /80/ },
+  { label: 'Années 90', id: '878989033', q: ['90s', 'années 90'], re: /90/ },
+  { label: 'Années 2000', id: '248297032', q: ['00s', '2000s'], re: /00s|2000/ },
+  { label: 'Années 2010', id: '14917741483', q: ['10s', '2010s'], re: /10s|2010/ },
+  { label: 'Années 2020', id: '13650084141', q: ['20s', '2020s'], re: /20s|202\d/ },
 ];
 const GENRES = [
-  { label: 'Le top du moment', id: 0 }, { label: 'Rap', id: 116 }, { label: 'Pop', id: 132 }, { label: 'R&B', id: 165 },
-  { label: 'Rock', id: 152 }, { label: 'Dance', id: 113 }, { label: 'Électro', id: 106 }, { label: 'Chanson française', id: 52 },
-  { label: 'Latino', id: 197 }, { label: 'Soul & Funk', id: 169 }, { label: 'Afro', id: 2 }, { label: 'Reggae', id: 144 },
+  { label: 'Le top du moment', id: 0, q: ['hits'], re: /hit/i },
+  { label: 'Rap', id: 116, q: ['rap', 'rap français'], re: /rap/i },
+  { label: 'Pop', id: 132, q: ['pop'], re: /pop/i },
+  { label: 'R&B', id: 165, q: ['r&b'], re: /r&b|rnb/i },
+  { label: 'Rock', id: 152, q: ['rock'], re: /rock/i },
+  { label: 'Dance', id: 113, q: ['dance'], re: /dance/i },
+  { label: 'Électro', id: 106, q: ['electro', 'electronic'], re: /electr|french touch/i },
+  { label: 'Chanson française', id: 52, q: ['chanson française', 'variété française'], re: /chanson|variét|bleu blanc/i },
+  { label: 'Latino', id: 197, q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
+  { label: 'Soul & Funk', id: 169, q: ['soul', 'funk'], re: /soul|funk/i },
+  { label: 'Afro', id: 2, q: ['afro'], re: /afro/i },
+  { label: 'Reggae', id: 144, q: ['reggae'], re: /reggae/i },
 ];
 function dailyArtist() {
   const day = Math.floor((Date.now() + 3600e3) / 864e5); // jour à Paris
@@ -139,12 +153,47 @@ const Presets = {
     }
     if (kind === 'decade') {
       const d = DECADES.find((x) => x.id === id);
-      const list = await Deezer.importList('playlist', id);
-      return { id, name: d.label, cover: this.covers['decade-' + id], tracks: list.tracks };
+      const base = (await Deezer.importList('playlist', id)).tracks;
+      return { id, name: d.label, cover: this.covers['decade-' + id], tracks: await this.vary(base, d, id) };
     }
     const g = GENRES.find((x) => String(x.id) === String(id));
     const c = await Deezer.jsonp(`https://api.deezer.com/chart/${id}/tracks?limit=100`);
-    return { id: String(id), name: g.label, cover: this.covers['genre-' + id], tracks: (c.data || []).filter((t) => t.preview).map((t) => mapDz(t)) };
+    const base = (c.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+    return { id: String(id), name: g.label, cover: this.covers['genre-' + id], tracks: await this.vary(base, g, 'p' + id) };
+  },
+  // Pour qu'un même style ne donne pas toujours les mêmes sons : on ajoute 3 playlists officielles
+  // Deezer du même style, tirées au hasard, et on pioche une partie de chaque liste
+  editorialCache: {},
+  async vary(base, def, skipId) {
+    const mix = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
+    let found = this.editorialCache[def.label];
+    if (!found) {
+      found = new Map();
+      for (const q of def.q) {
+        try {
+          const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(q) + '&limit=50');
+          for (const pl of r.data || []) {
+            const byDeezer = /deezer/i.test((pl.user && pl.user.name) || '');
+            if (byDeezer && pl.nb_tracks >= 30 && def.re.test(pl.title) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
+          }
+        } catch {}
+      }
+      this.editorialCache[def.label] = found;
+    }
+    const picks = mix([...found.keys()]).slice(0, 3);
+    const extra = await Promise.all(picks.map((pid) => Deezer.importList('playlist', pid).then((l) => l.tracks).catch(() => [])));
+    const seen = new Set();
+    const out = [];
+    for (const list of [base, ...extra]) {
+      for (const t of mix(list).slice(0, 45)) {
+        const k = (t.title + '|' + t.artist).toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(t);
+      }
+    }
+    // si la recherche n'a rien donné, on garde au moins toute la liste de base
+    return out.length >= 64 ? mix(out) : mix(base);
   },
   // Mélange aléatoire : des sons piochés au hasard dans plein de sources différentes, jamais les mêmes
   async random() {
