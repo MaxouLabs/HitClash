@@ -155,7 +155,12 @@ const Presets = {
     try { const a = await this.daily(); set('daily', a.picture_xl); const n = document.getElementById('dailyName'); if (n) n.textContent = a.name; } catch {}
     try {
       const g = await Deezer.jsonp('https://api.deezer.com/genre');
-      for (const x of g.data || []) set('genre-' + x.id, x.picture_big);
+      for (const x of g.data || []) if (x.id !== 0) set('genre-' + x.id, x.picture_big);
+    } catch {}
+    try {
+      const top = await Deezer.jsonp('https://api.deezer.com/chart/0/tracks?limit=1');
+      const t = top.data && top.data[0];
+      if (t && t.album) set('genre-0', t.album.cover_big);
     } catch {}
     await Promise.all(DECADES.map(async (d) => {
       try { const p = await Deezer.jsonp('https://api.deezer.com/playlist/' + d.id + '?limit=1'); set('decade-' + d.id, p.picture_big); } catch {}
