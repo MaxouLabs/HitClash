@@ -180,6 +180,7 @@ io.on('connection', (socket) => {
     const r = room();
     if (!r || r.phase !== 'lobby') throw new Error("Impossible d'ajouter une playlist maintenant");
     if (socket.data.importing) throw new Error('Un import est déjà en cours');
+    if (r.preset) throw new Error('Ce salon joue un tournoi tout prêt');
     socket.data.importing = true;
     try {
       // Deezer bloque les serveurs d'hébergement : c'est le navigateur du joueur qui lit la playlist
@@ -201,12 +202,14 @@ io.on('connection', (socket) => {
   }));
 
   // Morceaux Deezer lus par le navigateur du joueur, vérifiés ici avant d'être acceptés
-  socket.on('addTracks', safe(({ source, type, id, name, tracks }, ack) => {
+  socket.on('addTracks', safe(({ source, type, id, name, tracks, preset, cover }, ack) => {
     const r = room();
     if (!r || r.phase !== 'lobby') throw new Error("Impossible d'ajouter une playlist maintenant");
+    if (preset && socket.data.pid !== r.hostId) throw new Error('Seul le maître du jeu choisit le tournoi');
+    if (r.preset && !preset) throw new Error('Ce salon joue un tournoi tout prêt');
     if (source !== 'deezer' || !/^\d{1,20}$/.test(String(id)) || !Array.isArray(tracks)) throw new Error('Playlist invalide');
     const str = (v, n) => String(v == null ? '' : v).slice(0, n);
-    const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.dzcdn\.net\//i.test(u) ? u.slice(0, 600) : null);
+    const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.(dzcdn\.net|deezer\.com)\//i.test(u) ? u.slice(0, 600) : null);
     const clean = [];
     for (const t of tracks.slice(0, 2000)) {
       if (!t || !/^\d{1,20}$/.test(String(t.did))) continue;
@@ -216,6 +219,13 @@ io.on('connection', (socket) => {
       clean.push(tr);
     }
     if (!clean.length) throw new Error('Aucun morceau avec extrait trouvé dans cette playlist');
+    if (preset) {
+      // un tournoi tout prêt remplace les playlists du maître du jeu
+      const host = r.players.get(r.hostId);
+      host.links = [];
+      r.rebuildTracks(host);
+      r.preset = { name: str(name, 120), cover: okUrl(cover) };
+    }
     r.addLink(socket.data.pid, { source: 'deezer', type: type === 'album' ? 'album' : 'playlist', id: String(id), name: str(name, 120) || 'Playlist Deezer', tracks: clean, partial: false });
     ack && ack({ ok: true, name: str(name, 120) || 'Playlist Deezer', count: clean.length });
     broadcast(r);

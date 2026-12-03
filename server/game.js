@@ -161,10 +161,15 @@ class Room {
     if (byId !== this.hostId) throw new Error("Seul le maître du jeu peut lancer la partie");
     if (this.phase !== 'lobby') return;
     const players = this.activePlayers();
-    if (!this.solo && players.length < 2) throw new Error('Il faut au moins 2 joueurs (ou lance une partie solo)');
-    const withSongs = players.filter((p) => p.tracks.length);
-    if (withSongs.length < players.length)
-      throw new Error('Chaque joueur doit ajouter au moins une playlist');
+    if (this.preset) {
+      // tournoi tout prêt : les sons viennent du maître du jeu, on peut jouer seul ou à plusieurs
+      if (!this.players.get(this.hostId)?.tracks.length) throw new Error('Le tournoi n\u2019est pas encore chargé');
+    } else {
+      if (!this.solo && players.length < 2) throw new Error('Il faut au moins 2 joueurs (ou lance une partie solo)');
+      const withSongs = players.filter((p) => p.tracks.length);
+      if (withSongs.length < players.length)
+        throw new Error('Chaque joueur doit ajouter au moins une playlist');
+    }
 
     this.reset();
     this.phase = 'preparing';
@@ -186,7 +191,7 @@ class Room {
   async buildPool(players) {
     const target = SIZES[this.settings.size] || 64;
     // Ordre « tour de table » : chaque joueur fournit une part égale
-    const queues = players.map((p) => shuffle(p.tracks));
+    const queues = players.filter((p) => p.tracks.length).map((p) => shuffle(p.tracks));
     const order = [];
     const seen = new Set();
     let progress = true;
@@ -485,6 +490,7 @@ class Room {
       code: this.code,
       solo: this.solo,
       mode: this.mode,
+      preset: this.preset || null,
       phase: this.phase,
       hostId: this.hostId,
       you: pid,

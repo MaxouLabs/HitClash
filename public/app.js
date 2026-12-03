@@ -98,6 +98,71 @@ const Deezer = {
   },
 };
 
+
+// ---------- Tournois tout prêts (sons Deezer, lus par le navigateur) ----------
+const DAILY_ARTISTS = ['Michael Jackson', 'Daft Punk', 'Rihanna', 'Booba', 'Beyoncé', 'Eminem', 'Queen', 'Stromae', 'Drake', 'Aya Nakamura', 'The Weeknd', 'Johnny Hallyday', 'Taylor Swift', 'PNL', 'Bruno Mars', 'Coldplay', 'Ninho', 'Madonna', 'Kanye West', 'Jul', 'Lady Gaga', 'Orelsan', 'ABBA', 'Angèle', 'Linkin Park', 'Nekfeu', 'Dua Lipa', 'Céline Dion', 'Kendrick Lamar', 'Indochine', 'Ed Sheeran', 'Damso', 'Adele', 'Bob Marley', 'SCH', 'Billie Eilish', 'David Guetta', 'Mylène Farmer', 'Travis Scott', 'Gims', 'Prince', 'Ariana Grande', "Sexion d'Assaut", 'The Beatles', 'Justin Bieber', 'IAM', 'Whitney Houston', 'Lomepal', 'Imagine Dragons', 'Shakira', 'Tiakola', 'Elvis Presley', 'Bad Bunny', 'Calogero', 'Nirvana', 'Post Malone', 'Soprano', 'Gazo', 'Phil Collins', 'Daddy Yankee'];
+const DECADES = [
+  { label: 'Années 70', id: '1470022445' }, { label: 'Années 80', id: '867825522' }, { label: 'Années 90', id: '878989033' },
+  { label: 'Années 2000', id: '248297032' }, { label: 'Années 2010', id: '14917741483' }, { label: 'Années 2020', id: '13650084141' },
+];
+const GENRES = [
+  { label: 'Le top du moment', id: 0 }, { label: 'Rap', id: 116 }, { label: 'Pop', id: 132 }, { label: 'R&B', id: 165 },
+  { label: 'Rock', id: 152 }, { label: 'Dance', id: 113 }, { label: 'Électro', id: 106 }, { label: 'Chanson française', id: 52 },
+  { label: 'Latino', id: 197 }, { label: 'Soul & Funk', id: 169 }, { label: 'Afro', id: 2 }, { label: 'Reggae', id: 144 },
+];
+function dailyArtist() {
+  const day = Math.floor((Date.now() + 3600e3) / 864e5); // jour à Paris
+  return DAILY_ARTISTS[day % DAILY_ARTISTS.length];
+}
+const mapDz = (t, fallbackCover) => ({
+  did: String(t.id),
+  title: t.title_short || t.title,
+  artist: (t.artist && t.artist.name) || '',
+  preview: t.preview,
+  cover: (t.album && (t.album.cover_big || t.album.cover_medium)) || fallbackCover || null,
+});
+const Presets = {
+  covers: {},
+  async daily() {
+    const name = dailyArtist();
+    const r = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(name) + '&limit=1');
+    const a = r.data && r.data[0];
+    if (!a) throw new Error('Artiste introuvable');
+    return a;
+  },
+  async load(kind, id) {
+    if (kind === 'daily') {
+      const a = await this.daily();
+      const top = await Deezer.jsonp(`https://api.deezer.com/artist/${a.id}/top?limit=100`);
+      return { id: String(a.id), name: 'Bracket du jour : ' + a.name, cover: a.picture_xl, tracks: (top.data || []).filter((t) => t.preview).map((t) => mapDz(t)) };
+    }
+    if (kind === 'decade') {
+      const d = DECADES.find((x) => x.id === id);
+      const list = await Deezer.importList('playlist', id);
+      return { id, name: d.label, cover: this.covers['decade-' + id], tracks: list.tracks };
+    }
+    const g = GENRES.find((x) => String(x.id) === String(id));
+    const c = await Deezer.jsonp(`https://api.deezer.com/chart/${id}/tracks?limit=100`);
+    return { id: String(id), name: g.label, cover: this.covers['genre-' + id], tracks: (c.data || []).filter((t) => t.preview).map((t) => mapDz(t)) };
+  },
+  // pochettes des cartes, chargées après l'affichage de l'accueil
+  async fillCovers() {
+    const set = (key, url) => {
+      if (!url) return;
+      this.covers[key] = url;
+      document.querySelectorAll(`[data-cover-key="${key}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
+    };
+    try { const a = await this.daily(); set('daily', a.picture_xl); const n = document.getElementById('dailyName'); if (n) n.textContent = a.name; } catch {}
+    try {
+      const g = await Deezer.jsonp('https://api.deezer.com/genre');
+      for (const x of g.data || []) set('genre-' + x.id, x.picture_big);
+    } catch {}
+    await Promise.all(DECADES.map(async (d) => {
+      try { const p = await Deezer.jsonp('https://api.deezer.com/playlist/' + d.id + '?limit=1'); set('decade-' + d.id, p.picture_big); } catch {}
+    }));
+  },
+};
+
 const Player = {
   cache: new Map(),
   cur: null,
@@ -184,23 +249,40 @@ function showUnlock() {
 const Backdrop = {
   layers: [...document.querySelectorAll('.bd-layer')],
   i: 0,
+  z: 1,
   cur: undefined,
   set(url) {
     if (url === this.cur) return;
     this.cur = url;
-    const next = this.layers[1 - this.i];
-    const prev = this.layers[this.i];
-    if (!url || url === 'dark') {
-      next.style.backgroundImage = '';
-      next.className = 'bd-layer ' + (url === 'dark' ? 'dark' : 'idle');
-    } else {
-      next.className = 'bd-layer';
-      next.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`;
-    }
-    requestAnimationFrame(() => next.classList.add('on'));
-    prev.classList.remove('on');
-    this.i = 1 - this.i;
-    setAccent(url);
+    const show = () => {
+      if (this.cur !== url) return; // une autre image a été demandée entre-temps
+      const next = this.layers[1 - this.i];
+      const prev = this.layers[this.i];
+      if (this.z > 500) { this.z = 1; prev.style.zIndex = 1; }
+      next.style.zIndex = ++this.z;
+      next.classList.remove('on');
+      if (!url || url === 'dark') {
+        next.style.backgroundImage = '';
+        next.className = 'bd-layer ' + (url === 'dark' ? 'dark' : 'idle');
+      } else {
+        next.className = 'bd-layer';
+        next.style.backgroundImage = `url("${String(url).replace(/"/g, '%22')}")`;
+      }
+      void next.offsetWidth;
+      next.classList.add('on');
+      this.i = 1 - this.i;
+      // l'ancien fond reste visible dessous jusqu'à ce que le nouveau soit entièrement affiché
+      clearTimeout(this.t);
+      this.t = setTimeout(() => { if (this.layers[1 - this.i] === prev) prev.classList.remove('on'); }, 1200);
+      setAccent(url);
+    };
+    if (!url || url === 'dark') return show();
+    const pre = new Image();
+    let done = false;
+    const go = () => { if (!done) { done = true; show(); } };
+    pre.onload = pre.onerror = go;
+    setTimeout(go, 700);
+    pre.src = url;
   },
 };
 // Couleur dominante de la pochette (sert à la lueur de la ligne de temps)
@@ -311,7 +393,29 @@ function renderHome() {
         <button class="pill ghost" id="join" type="button">Rejoindre</button>
       </div>
     </form>
+  </section>
+  <section class="presets">
+    <button class="daily" data-kind="daily" data-id="daily">
+      <img class="daily-img" data-cover-key="daily" alt="" />
+      <span class="daily-text">
+        <span class="daily-kicker">Bracket du jour</span>
+        <span class="mega daily-name" id="dailyName">${h(dailyArtist())}</span>
+        <span class="lede">Ses 100 plus gros titres s'affrontent. Un nouvel artiste chaque jour.</span>
+        <span class="pill daily-go">Jouer ce tournoi</span>
+      </span>
+    </button>
+    <h2 class="h2 presets-title">Par décennie</h2>
+    <div class="pcards">${DECADES.map((d) => `
+      <button class="pcard" data-kind="decade" data-id="${d.id}"><span class="pimg"><img data-cover-key="decade-${d.id}" alt="" /></span><span class="plabel">${h(d.label)}</span></button>`).join('')}
+    </div>
+    <h2 class="h2 presets-title">Par genre</h2>
+    <div class="pcards">${GENRES.map((g) => `
+      <button class="pcard" data-kind="genre" data-id="${g.id}"><span class="pimg"><img data-cover-key="genre-${g.id}" alt="" /></span><span class="plabel">${h(g.label)}</span></button>`).join('')}
+    </div>
   </section>`;
+  Presets.fillCovers();
+  for (const [k, url] of Object.entries(Presets.covers)) document.querySelectorAll(`[data-cover-key="${k}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
+  $app.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => startPreset(b.dataset.kind, b.dataset.id)));
   const $name = document.getElementById('name');
   const getName = () => {
     const n = $name.value.trim();
@@ -324,6 +428,24 @@ function renderHome() {
     if (r.error) return toast(r.error, 'error');
     store.set('sc-session', { code: r.code, pid: r.pid, secret: r.secret });
   };
+  async function startPreset(kind, id) {
+    const n = getName();
+    if (!n || L.presetLoading) return;
+    L.presetLoading = true;
+    toast('Chargement du tournoi…');
+    try {
+      const data = await Presets.load(kind, id);
+      if (data.tracks.length < 16) throw new Error('Pas assez de sons pour ce tournoi');
+      const c = await call('create', { name: n });
+      if (c.error) throw new Error(c.error);
+      store.set('sc-session', { code: c.code, pid: c.pid, secret: c.secret });
+      const r = await call('addTracks', { source: 'deezer', type: 'playlist', id: data.id, name: data.name, cover: data.cover, tracks: data.tracks, preset: true });
+      if (r.error) throw new Error(r.error);
+    } catch (e) {
+      toast(e.message || 'Impossible de charger ce tournoi', 'error');
+    }
+    L.presetLoading = false;
+  }
   const join = () => {
     const n = getName();
     const c = document.getElementById('code').value.trim().toUpperCase();
@@ -354,8 +476,8 @@ function renderLobby() {
   const host = isHost();
   const total = S.players.reduce((a, p) => a + p.songs, 0);
   const meP = me();
-  const ready = S.players.every((p) => p.songs > 0);
-  const enough = S.solo || S.players.length >= 2;
+  const ready = S.preset ? total > 0 : S.players.every((p) => p.songs > 0);
+  const enough = S.preset || S.solo || S.players.length >= 2;
   const invite = location.origin + '/?r=' + S.code;
   const free = 4 - S.players.length;
 
@@ -372,13 +494,22 @@ function renderLobby() {
           <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
             <span class="swatch"></span>
             <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">maître du jeu</span>' : ''}
-            <span class="n">${p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
+            <span class="n">${S.preset ? (p.connected ? 'prêt' : '') : p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
           </li>`).join('')}
       </ul>
       ${!S.solo && free > 0 ? `<p class="help">Encore ${free} place${free > 1 ? 's' : ''}.</p>` : ''}
     </div>
 
     <div>
+      ${S.preset ? `
+      <div class="panel-block preset-block">
+        ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
+        <div>
+          <p class="dim">Tournoi tout prêt</p>
+          <h2 class="big">${h(S.preset.name.replace('Bracket du jour : ', ''))}</h2>
+          <p class="dim">${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}. Invite tes potes avec le code, ou lance tout seul.</p>
+        </div>
+      </div>` : `
       <div class="panel-block">
         <h2 class="h2">Tes playlists ${meP && meP.songs ? `<span class="dim" style="font-weight:500">· ${meP.songs} sons</span>` : ''}</h2>
         <div class="add-row">
@@ -395,7 +526,7 @@ function renderLobby() {
               <button class="x" data-rm="${i}" aria-label="Retirer ${h(l.name)}">Retirer</button>
             </li>`).join('')}
         </ul>` : ''}
-      </div>
+      </div>`}
 
       <div class="panel-block">
         <h2 class="h2">Durée de la partie</h2>
@@ -405,7 +536,7 @@ function renderLobby() {
               <b>${SIZE_INFO[k].label}</b><span>${n} sons, ${SIZE_INFO[k].time}</span>
             </button>`).join('')}
         </div>
-        <p class="help">${total} sons ajoutés en tout${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}. Chaque joueur fournit la même part.${host ? '' : " C'est le maître du jeu qui choisit."}</p>
+        <p class="help">${S.preset ? `${total} sons dans ce tournoi` : `${total} sons ajoutés en tout`}${total && total < S.sizes[S.settings.size] ? `, la partie se fera avec ${bestSize(total)} sons` : ''}.${S.preset ? '' : ' Chaque joueur fournit la même part.'}${host ? '' : " C'est le maître du jeu qui choisit."}</p>
       </div>
 
       <div class="start-zone">
@@ -418,7 +549,7 @@ function renderLobby() {
   </section>`;
 
   const $link = document.getElementById('link');
-  if (keep) { $link.value = keep.v; if (keep.f) $link.focus(); }
+  if ($link && keep) { $link.value = keep.v; if (keep.f) $link.focus(); }
   const add = async () => {
     const url = $link.value.trim();
     if (!url || L.importing) return;
@@ -440,8 +571,10 @@ function renderLobby() {
     toast(`${r.name} : ${r.count} sons ajoutés`);
     renderLobby();
   };
-  document.getElementById('add').onclick = add;
-  $link.addEventListener('keydown', (e) => e.key === 'Enter' && add());
+  if ($link) {
+    document.getElementById('add').onclick = add;
+    $link.addEventListener('keydown', (e) => e.key === 'Enter' && add());
+  }
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
   const copy = document.getElementById('copy');
@@ -510,8 +643,11 @@ function renderGame() {
   }
   if (m.status === 'result') L.resultMs = m.resultMs;
 
-  const sig = [key, L.stage, L.stage === 'reel' ? L.reelIdx : '', m.status, m.status === 'result' ? (m.saved || []).join() + (m.myLosers || []).join() : ''].join('|');
-  if (sig === L.sig) return updateDynamic();
+  const sig = [key, L.stage, m.status, m.status === 'result' ? (m.saved || []).join() + (m.myLosers || []).join() : ''].join('|');
+  if (sig === L.sig) {
+    if (L.stage === 'reel') updateReel(m);
+    return updateDynamic();
+  }
   L.sig = sig;
 
   const r = S.round;
@@ -540,11 +676,8 @@ function renderGame() {
 
 // Défilement : les sons se posent un par un dans la grille ;
 // le son en cours s'affiche en grand par-dessus, avec un flou qui cache les autres
-function reelView(m) {
-  const s = m.songs[L.reelIdx];
-  Backdrop.set(s.cover);
-  const short = (s.title || '').length <= 16;
-  const slots = m.songs.map((x, i) => {
+function reelSlots(m) {
+  return m.songs.map((x, i) => {
     if (i < L.reelIdx) return `
       <div class="tile static ${i === L.reelIdx - 1 ? 'landed' : ''}">
         <div class="art"><img src="${img(x.cover)}" alt="" onerror="this.src='${PH}'" /></div>
@@ -553,20 +686,56 @@ function reelView(m) {
       </div>`;
     return `<div class="tile slot ${i === L.reelIdx ? 'now' : ''}"><div class="art"></div></div>`;
   }).join('');
+}
+const titleClass = (t) => ((t || '').length <= 16 ? 'mega' : 'big');
+
+function reelView(m) {
+  const s = m.songs[L.reelIdx];
+  Backdrop.set(s.cover);
+  L.reelDrawn = L.reelIdx;
   return `
-  <div class="tiles">${slots}</div>
+  <div class="tiles" id="reelGrid">${reelSlots(m)}</div>
   <div class="spotlight ${isHost() ? '' : 'passive'}" id="spot">
     <div class="spot-inner">
-      <img class="spot-cover" src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />
-      <div class="idx">${L.reelIdx + 1} sur ${m.songs.length}</div>
-      <h1 class="${short ? 'mega' : 'big'} spot-title">${h(s.title)}</h1>
-      <p class="spot-artist">${h(s.artist)}</p>
+      <img class="spot-cover" id="spotCover" src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />
+      <div class="idx" id="spotIdx">${L.reelIdx + 1} sur ${m.songs.length}</div>
+      <h1 class="${titleClass(s.title)} spot-title" id="spotTitle">${h(s.title)}</h1>
+      <p class="spot-artist" id="spotArtist">${h(s.artist)}</p>
     </div>
     ${isHost()
       ? `<p class="spot-hint">${S.solo ? '' : 'Tu es le maître du jeu. '}Clique n'importe où pour passer au son suivant</p>
          <button class="pill spot-vote" id="toVote">Passer au vote</button>`
       : `<p class="spot-hint">${h((playerById(S.hostId) || {}).name || 'Le maître du jeu')} fait défiler les sons</p>`}
   </div>`;
+}
+
+// Passage au son suivant sans reconstruire l'écran (pas de flash)
+function updateReel(m) {
+  if (L.reelDrawn === L.reelIdx) return;
+  L.reelDrawn = L.reelIdx;
+  const s = m.songs[L.reelIdx];
+  Backdrop.set(s.cover);
+  const grid = document.getElementById('reelGrid');
+  if (grid) grid.innerHTML = reelSlots(m);
+  const replay = (el) => { if (!el) return; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; };
+  const apply = () => {
+    if (L.reelDrawn !== L.reelIdx || !S.match || S.match.id !== m.id) return;
+    const cov = document.getElementById('spotCover');
+    const t = document.getElementById('spotTitle');
+    const ar = document.getElementById('spotArtist');
+    const ix = document.getElementById('spotIdx');
+    if (cov) { cov.src = s.cover || PH; replay(cov); }
+    if (t) { t.textContent = s.title; t.className = titleClass(s.title) + ' spot-title'; replay(t); }
+    if (ar) { ar.textContent = s.artist; replay(ar); }
+    if (ix) ix.textContent = `${L.reelIdx + 1} sur ${m.songs.length}`;
+  };
+  // on attend que la pochette soit chargée avant de l'afficher (sinon un carré vide apparaît)
+  const pre = new Image();
+  let done = false;
+  const go = () => { if (!done) { done = true; apply(); } };
+  pre.onload = pre.onerror = go;
+  setTimeout(go, 600);
+  pre.src = s.cover || PH;
 }
 
 function tileView(s, m) {
@@ -802,7 +971,7 @@ function renderEnd() {
       <p class="kicker">${S.solo ? 'Ton son numéro un' : 'Votre son numéro un'}</p>
       <h1 class="${short ? 'mega' : 'big'} title">${h(c.title)}</h1>
       <p class="artist">${h(c.artist)}</p>
-      ${S.solo ? '' : `<p class="from"><span class="dim">Il venait de la playlist de </span>${owners.map((p) => `<span class="who" style="--c:${p.color}"><i></i>${h(p.name)}</span>`).join('')}</p>`}
+      ${S.solo || S.preset ? '' : `<p class="from"><span class="dim">Il venait de la playlist de </span>${owners.map((p) => `<span class="who" style="--c:${p.color}"><i></i>${h(p.name)}</span>`).join('')}</p>`}
       <div class="end-actions">
         <button class="pill" id="share">Partager l'image</button>
         <button class="pill ghost" id="replay2">Réécouter</button>
@@ -811,15 +980,15 @@ function renderEnd() {
     </div>
   </section>
   <section class="end-body">
-    ${S.solo ? '' : `<div>
+    ${S.solo || S.preset ? '' : `<div>
       <h2 class="h2">Meilleur DJ</h2>
       <p class="help">1 point par son qualifié en poule, 2 par duel gagné, 5 pour le vainqueur.</p>
       <ol class="scores">${S.scores.map((p, i) => `<li><span class="rk">${i + 1}</span><b>${h(p.name)}</b><span class="pts">${p.score}</span></li>`).join('')}</ol>
     </div>`}
-    <div style="${S.solo ? 'grid-column:1/-1' : ''}">
-      <h2 class="h2">${S.solo ? 'Ton top 16' : 'Le top 16, et de qui venait chaque son'}</h2>
+    <div style="${S.solo || S.preset ? 'grid-column:1/-1' : ''}">
+      <h2 class="h2">${S.solo ? 'Ton top 16' : S.preset ? 'Le top 16' : 'Le top 16, et de qui venait chaque son'}</h2>
       <ul class="reveal">${S.reveal.map((s) => `<li><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'"/><div class="meta"><div class="ellipsis" style="font-weight:700">${h(s.title)}</div><div class="ellipsis dim">${h(s.artist)}</div></div>
-        ${S.solo ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ul>
+        ${S.solo || S.preset ? '' : `<span class="dots">${s.owners.map(playerById).filter(Boolean).map((p) => `<i style="--c:${p.color}" title="${h(p.name)}"></i>`).join('')}</span>`}</li>`).join('')}</ul>
     </div>
   </section>
   ${bracketView()}`;
