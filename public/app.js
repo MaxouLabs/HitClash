@@ -121,7 +121,11 @@ const DECADES = [
 ];
 const GENRES = [
   { label: 'Le top du moment', id: 0, q: ['hits'], re: /hit/i },
-  { label: 'Rap', id: 116, q: ['rap', 'rap français'], re: /rap/i },
+  // Rap séparé en deux : beaucoup de joueurs ne veulent que du rap français
+  { label: 'Rap FR', id: 116, q: ['rap français', 'rap fr'], re: /rap/i, not: /\b(us|uk|usa|américain|americain)\b|hip.?hop us/i },
+  // Rap US & UK : pas de classement Deezer dédié, on part des grands noms (tirés au hasard à chaque partie)
+  { label: 'Rap US & UK', id: 'rapus', chart: false, coverArtist: 'Travis Scott', q: ['uk rap', 'hip hop hits'], re: /\buk rap\b|hip.?hop hits|rap hits|drill/i, not: /\bfr\b|français|francais|france|lo.?fi|beats|jazzy|chill|skate|instrumental/i,
+    artists: ['Drake', 'Kendrick Lamar', 'Travis Scott', 'Eminem', '50 Cent', 'Kanye West', 'JAY-Z', '2Pac', 'The Notorious B.I.G.', 'Snoop Dogg', 'Dr. Dre', 'Lil Wayne', 'J. Cole', 'Future', '21 Savage', 'Post Malone', 'Lil Baby', 'Nicki Minaj', 'Cardi B', 'A$AP Rocky', 'Tyler, The Creator', 'Pop Smoke', 'Juice WRLD', 'XXXTENTACION', 'Central Cee', 'Dave', 'Stormzy', 'Skepta', 'Headie One', 'Metro Boomin', 'Playboi Carti', 'Megan Thee Stallion', 'Lil Uzi Vert', 'Nas', 'OutKast', 'Wu-Tang Clan', 'Missy Elliott', 'Warren G', 'Coolio', 'Mac Miller', 'Childish Gambino', 'Migos', 'Gunna', 'Young Thug', 'Travis Scott', 'Don Toliver', 'Jack Harlow', 'Doechii', 'Little Simz', 'Aitch'] },
   { label: 'Pop', id: 132, q: ['pop'], re: /pop/i },
   { label: 'R&B', id: 165, q: ['r&b'], re: /r&b|rnb/i },
   { label: 'Rock', id: 152, q: ['rock'], re: /rock/i },
@@ -166,8 +170,23 @@ const Presets = {
       return { id, name: d.label, cover: this.covers['decade-' + id], tracks: await this.vary(base, d, id) };
     }
     const g = GENRES.find((x) => String(x.id) === String(id));
-    const c = await Deezer.jsonp(`https://api.deezer.com/chart/${id}/tracks?limit=100`);
-    const base = (c.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+    let base = [];
+    if (g.artists) {
+      // une quinzaine d'artistes tirés au hasard, leurs titres les plus connus
+      const names = [...new Set(g.artists)].sort(() => Math.random() - 0.5).slice(0, 16);
+      const lists = await Promise.all(names.map(async (n) => {
+        try {
+          const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(n) + '&limit=1');
+          if (!a.data || !a.data[0]) return [];
+          const top = await Deezer.jsonp(`https://api.deezer.com/artist/${a.data[0].id}/top?limit=10`);
+          return (top.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+        } catch { return []; }
+      }));
+      base = lists.flat();
+    } else if (g.chart !== false) {
+      const c = await Deezer.jsonp(`https://api.deezer.com/chart/${id}/tracks?limit=100`);
+      base = (c.data || []).filter((t) => t.preview).map((t) => mapDz(t));
+    }
     return { id: String(id), name: g.label, cover: this.covers['genre-' + id], tracks: await this.vary(base, g, 'p' + id) };
   },
   // Pour qu'un même style ne donne pas toujours les mêmes sons : on ajoute 3 playlists officielles
@@ -183,18 +202,19 @@ const Presets = {
           const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(q) + '&limit=50');
           for (const pl of r.data || []) {
             const byDeezer = /deezer/i.test((pl.user && pl.user.name) || '');
-            if (byDeezer && pl.nb_tracks >= 30 && def.re.test(pl.title) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
+            if (byDeezer && pl.nb_tracks >= 30 && def.re.test(pl.title) && !(def.not && def.not.test(pl.title)) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
           }
         } catch {}
       }
       this.editorialCache[def.label] = found;
     }
-    const picks = mix([...found.keys()]).slice(0, 3);
+    // sans classement de base (ex. rap US), on pioche dans plus de playlists
+    const picks = mix([...found.keys()]).slice(0, base.length ? 3 : 5);
     const extra = await Promise.all(picks.map((pid) => Deezer.importList('playlist', pid).then((l) => l.tracks).catch(() => [])));
     const seen = new Set();
     const out = [];
     for (const list of [base, ...extra]) {
-      for (const t of mix(list).slice(0, 45)) {
+      for (const t of mix(list).slice(0, base.length ? 45 : 70)) {
         const k = (t.title + '|' + t.artist).toLowerCase();
         if (seen.has(k)) continue;
         seen.add(k);
@@ -202,14 +222,14 @@ const Presets = {
       }
     }
     // si la recherche n'a rien donné, on garde au moins toute la liste de base
-    return out.length >= 64 ? mix(out) : mix(base);
+    return out.length >= 64 || !base.length ? mix(out) : mix(base);
   },
   // Mélange aléatoire : des sons piochés au hasard dans plein de sources différentes, jamais les mêmes
   async random() {
     const mix = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
     const sources = mix([
       ...DECADES.map((d) => ({ kind: 'playlist', id: d.id })),
-      ...GENRES.map((g) => ({ kind: 'chart', id: g.id })),
+      ...GENRES.filter((g) => g.chart !== false).map((g) => ({ kind: 'chart', id: g.id })),
       ...mix(DAILY_ARTISTS).slice(0, 6).map((name) => ({ kind: 'artist', name })),
     ]).slice(0, 10);
     const lists = await Promise.all(sources.map(async (src) => {
@@ -283,6 +303,9 @@ const Presets = {
       const t = top.data && top.data[0];
       if (t && t.album) set('genre-0', t.album.cover_big);
     } catch {}
+    for (const g of GENRES.filter((x) => x.coverArtist)) {
+      try { const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(g.coverArtist) + '&limit=1'); set('genre-' + g.id, a.data && a.data[0] && a.data[0].picture_big); } catch {}
+    }
     await Promise.all(DECADES.map(async (d) => {
       try { const p = await Deezer.jsonp('https://api.deezer.com/playlist/' + d.id + '?limit=1'); set('decade-' + d.id, p.picture_big); } catch {}
     }));
@@ -1576,3 +1599,6 @@ async function shareImage() {
 }
 
 render();
+
+// Pas de glisser-déposer des pochettes (évite les images « fantômes » quand on clique en bougeant)
+document.addEventListener('dragstart', (e) => { if (e.target && e.target.tagName === 'IMG') e.preventDefault(); });

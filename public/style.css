@@ -505,3 +505,8 @@ h1, h2, h3, p { margin: 0; }
 .end-global { margin-top: 56px; }
 .end-global hr { border: 0; border-top: 1px solid rgba(255,255,255,.16); margin: 0 0 32px; }
 .end-global .help { margin-top: 8px; }
+
+/* Pas de sélection de texte en bleu quand on clique en bougeant un peu (sauf dans les champs) */
+body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+img { -webkit-user-drag: none; user-drag: none; }
