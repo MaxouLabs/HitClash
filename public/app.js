@@ -150,8 +150,12 @@ const GENRES = [
 // Thèmes : des playlists officielles Deezer autour d'un univers (tirées au hasard à chaque partie)
 const THEMES = [
   { label: 'Disney', id: 'disney', chart: false, q: ['disney'], re: /disney|version française/i, not: /noël|christmas|xmas|deutschland|español|italiano/i },
-  { label: 'Musiques de films', id: 173, coverPlaylist: true, q: ['film hits', 'film classics'], re: /film|movie|cinéma|soundtrack/i, not: /xmas|noël|christmas/i },
-  { label: 'Jeux vidéo', id: 'gaming', chart: false, q: ['gaming', 'fifa soundtrack', 'retro gaming'], re: /gaming|minecraft|fifa|gta|tony hawk|video game|jeux vidéo/i },
+  // uniquement des playlists de musiques de films (pas de séries, pas de Noël, pas de Disney)
+  { label: 'Musiques de films', id: 'films', chart: false, q: ['film hits', 'film classics', 'epic soundtracks', 'soundtrack classics', 'piano films', 'bande originale film'], re: /film|soundtrack|cinéma|movie/i, not: /xmas|noël|christmas|disney|série|series|stranger|peaky|wednesday|bridgerton|big little|gta|radar|ghibli|odyssey|euphoria|serie/i },
+  // les vraies musiques de jeux vidéo : on cherche les thèmes connus un par un
+  { label: 'Jeux vidéo', id: 'gaming', chart: false, q: [], re: /^$/, cover: 'Super Mario Bros theme',
+    tracksQ: ['Super Mario Bros theme', 'Zelda main theme', 'Tetris theme', 'Megalovania Toby Fox', 'Minecraft Sweden C418', 'Halo theme', 'Skyrim Dragonborn', 'Still Alive Portal', 'Pokemon theme', 'Sonic green hill zone', 'Mario Kart theme', 'Zelda song of storms', 'Final Fantasy prelude', 'Final Fantasy victory fanfare', 'Kingdom Hearts Simple and Clean', 'Assassin\'s Creed Ezio\'s Family', 'Red Dead Redemption Far Away', 'GTA San Andreas theme', 'The Last of Us Santaolalla', 'Witcher 3 Geralt of Rivia', 'Halo Mjolnir', 'Doom E1M1', 'Street Fighter Guile theme', 'Pac-Man theme', 'Donkey Kong Country Aquatic Ambience', 'Crash Bandicoot theme', 'Animal Crossing theme', 'Wii Shop Channel', 'Super Smash Bros Brawl theme', 'Metal Gear Solid theme', 'Castlevania Bloody Tears', 'Hollow Knight theme', 'Undertale Hopes and Dreams', 'Celeste Resurrections', 'Cuphead Floral Fury', 'Elden Ring theme', 'Mass Effect Vigil', 'League of Legends Legends Never Die', 'Fortnite default dance', 'Among Us theme', 'Overwatch theme', 'Pokemon Center theme', 'Super Mario 64 Dire Dire Docks', 'Zelda Gerudo Valley', 'Mario underground theme', 'Tetris Korobeiniki', 'Sonic Chemical Plant Zone', 'Halo Infinite theme', 'God of War theme', 'Uncharted Nate\'s Theme', 'Persona 5 Life Will Change', 'Genshin Impact theme', 'Rayman theme', 'Dark Souls Gwyn', 'Bioshock theme',
+      'Zelda Breath of the Wild theme', 'Mario Galaxy Gusty Garden', 'Pokemon battle theme', 'Kirby Green Greens', 'Metroid theme', 'Star Fox Corneria', 'Banjo Kazooie Spiral Mountain', 'Chrono Trigger Corridors of Time', 'Sonic His World', 'Halo 3 One Final Effort', 'Call of Duty Modern Warfare 2 theme', 'Battlefield theme', 'Diablo Tristram', 'World of Warcraft Seasons of War', 'Age of Empires theme', 'The Sims theme', 'Angry Birds theme', 'Plants vs Zombies Grasswalk', 'Terraria theme', 'Stardew Valley Spring', 'Journey Apotheosis', 'Ori Light of Nibel', 'Destiny The Traveler', 'Spider-Man PS4 theme', 'Batman Arkham Knight theme', 'Mortal Kombat theme', 'Wii Sports theme', 'Mii Channel theme', 'Zelda Lost Woods', 'Pokemon Lavender Town', 'Super Mario World overworld', 'Splatoon Splattack', 'Hades No Escape', 'Doom Eternal BFG Division', 'Minecraft Wet Hands', 'Tomb Raider theme', 'Silent Hill Theme of Laura', 'Resident Evil save room', 'Need for Speed Most Wanted theme'] },
   { label: 'Soirée', id: 'soiree', chart: false, q: ['soirée', 'party hits'], re: /soirée au top|party hits|dance party|carré vip|soirée/i, not: /chicha|lounge|piano bar/i },
   { label: 'Love songs', id: 'love', chart: false, q: ['love songs', 'ballads'], re: /love classics|love ballads|love songs|ballads|all you need is love/i, not: /piano|xmas|noël/i },
   { label: 'Hits TikTok', id: 'tiktok', chart: false, q: ['tiktok', 'viral'], re: /tiktok|viral|t'as capté|trends/i, not: /instrumental|booktok/i },
@@ -200,7 +204,18 @@ const Presets = {
     }
     const g = ALL_GENRES.find((x) => String(x.id) === String(id));
     let base = [];
-    if (g.artists) {
+    if (g.tracksQ) {
+      // un son par thème connu (en évitant remix, slowed, lofi…), thèmes tirés au hasard à chaque partie
+      const qs = [...g.tracksQ].sort(() => Math.random() - 0.5);
+      const lists = await Promise.all(qs.map(async (q) => {
+        try {
+          const r = await Deezer.jsonp('https://api.deezer.com/search/track?q=' + encodeURIComponent(q) + '&limit=5');
+          const ok = (r.data || []).filter((t) => t.preview && !/remix|slowed|sped|hardtekk|lo.?fi|reverb|nightcore|8.?bit cover|ringtone/i.test(t.title + ' ' + t.album.title));
+          return ok.slice(0, 1).map((t) => mapDz(t)); // une seule version par thème
+        } catch { return []; }
+      }));
+      base = lists.flat();
+    } else if (g.artists) {
       // une quinzaine d'artistes tirés au hasard, leurs titres les plus connus
       const names = [...new Set(g.artists)].sort(() => Math.random() - 0.5).slice(0, 16);
       const lists = await Promise.all(names.map(async (n) => {
@@ -338,6 +353,12 @@ const Presets = {
     } catch {}
     await Promise.all(ALL_GENRES.filter((x) => (x.chart === false || x.coverPlaylist) && !x.coverArtist).map(async (g) => {
       try {
+        if (g.cover) {
+          // pochette d'un son emblématique (ex. le thème de Super Mario pour les jeux vidéo)
+          const t = await Deezer.jsonp('https://api.deezer.com/search/track?q=' + encodeURIComponent(g.cover) + '&limit=1');
+          if (t.data && t.data[0]) set('genre-' + g.id, t.data[0].album.cover_big);
+          return;
+        }
         const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(g.q[0]) + '&limit=30');
         const pl = (r.data || []).find((x) => /deezer/i.test((x.user && x.user.name) || '') && g.re.test(x.title) && !(g.not && g.not.test(x.title)));
         if (pl) set('genre-' + g.id, pl.picture_big);
