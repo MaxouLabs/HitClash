@@ -614,3 +614,15 @@ img { -webkit-user-drag: none; user-drag: none; }
   .whose { grid-template-columns: 1fr; }
   .modes { gap: 14px; }
 }
+
+/* Salon : changer de jeu ou de pack sans quitter */
+.game-switch { padding-bottom: 6px; }
+.modes.in-lobby { margin: 0; }
+.pack-actions { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 14px; }
+.game-label { margin-bottom: 18px; font-weight: 600; }
+.pack-picker { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.72); backdrop-filter: blur(6px); display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: 5vh 4vw; }
+.pack-sheet { width: min(1100px, 100%); background: #0c0c0e; border: 1px solid var(--hair); border-radius: 26px; padding: clamp(20px, 3vw, 40px); }
+.pack-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
+.pack-quick { display: flex; gap: 12px; flex-wrap: wrap; }
+.pack-sheet .pcards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.pack-sheet .pcards { align-items: start; }

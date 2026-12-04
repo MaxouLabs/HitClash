@@ -424,7 +424,7 @@ const Player = {
 // Seul dans la salle (solo, ou tournoi tout prêt lancé tout seul) : pas de pastilles ni de jokers
 const alone = () => S.solo || S.players.filter((p) => p.connected).length <= 1;
 // Podium et repêchage : sons cachés jusqu'au survol, pour garder la surprise
-const masked = (m) => (m.podium || m.special === 'repechage') && m.status === 'voting';
+const masked = (m) => m.podium && m.status === 'voting';
 
 // Chaque manche fait entendre un autre passage du son : on ne réentend jamais les mêmes 5 secondes
 function extractStart() {
@@ -577,6 +577,77 @@ async function leave() {
 }
 
 // ---------- Accueil ----------
+// Rejouer : même salon, mêmes joueurs, même pack ou mêmes playlists, on relance directement
+async function replay(btn) {
+  if (btn) btn.disabled = true;
+  Player.stop();
+  const l = await call('lobby');
+  if (l && l.error) { toast(l.error, 'error'); if (btn) btn.disabled = false; return; }
+  let data = {};
+  if (S.mode === 'qui') { toast('Préparation des intrus…'); data = { decoys: await loadDecoys() }; }
+  unlockAudio();
+  const r = await call('start', data);
+  if (r && r.error) toast(r.error, 'error');
+}
+
+// Charge un pack tout prêt (bracket du jour, décennie, genre, thème…).
+// Dans un salon : il remplace le pack actuel. Depuis l'accueil : on crée d'abord le salon.
+async function loadPack(kind, id, create) {
+  if (L.presetLoading) return;
+  L.presetLoading = true;
+  toast('Chargement du pack…');
+  try {
+    const data = await Presets.load(kind, id);
+    if (data.tracks.length < 16) throw new Error('Pas assez de sons pour ce thème');
+    if (create) {
+      const c = await call('create', create);
+      if (c.error) throw new Error(c.error);
+      store.set('sc-session', { code: c.code, pid: c.pid, secret: c.secret });
+    }
+    const r = await call('addTracks', { source: 'deezer', type: 'playlist', id: String(data.id).slice(0, 40), name: data.name, cover: data.cover, tracks: data.tracks, preset: true });
+    if (r.error) throw new Error(r.error);
+    closePackPicker();
+  } catch (e) {
+    toast(e.message || 'Impossible de charger ce pack', 'error');
+  }
+  L.presetLoading = false;
+}
+
+// Liste des packs (réutilisée à l'accueil et dans le salon)
+function packCards() {
+  const card = (kind, id, label, key) => `<button class="pcard" data-pack-kind="${kind}" data-pack-id="${id}"><span class="pimg"><img data-cover-key="${key}" alt="" /></span><span class="plabel">${h(label)}</span></button>`;
+  return `
+    <div class="pack-quick">
+      <button class="pill" data-pack-kind="daily" data-pack-id="daily">Bracket du jour</button>
+      <button class="pill ghost" data-pack-kind="random" data-pack-id="random">Playlist aléatoire</button>
+    </div>
+    <h2 class="h2 presets-title">Par décennie</h2>
+    <div class="pcards">${DECADES.map((d) => card('decade', d.id, d.label, 'decade-' + d.id)).join('')}</div>
+    <h2 class="h2 presets-title">Par genre</h2>
+    <div class="pcards">${GENRES.map((g) => card('genre', g.id, g.label, 'genre-' + g.id)).join('')}</div>
+    <h2 class="h2 presets-title">Par thème</h2>
+    <div class="pcards">${THEMES.map((g) => card('genre', g.id, g.label, 'genre-' + g.id)).join('')}</div>`;
+}
+function openPackPicker() {
+  closePackPicker();
+  const el = document.createElement('div');
+  el.className = 'pack-picker';
+  el.id = 'packPicker';
+  el.innerHTML = `<div class="pack-sheet" role="dialog" aria-label="Choisir un pack">
+    <div class="pack-head"><h2 class="h2">Choisir un pack</h2><button class="pill ghost" id="packClose">Fermer</button></div>
+    ${packCards()}
+  </div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', (e) => { if (e.target === el) closePackPicker(); });
+  document.getElementById('packClose').onclick = closePackPicker;
+  el.querySelectorAll('[data-pack-kind]').forEach((b) => (b.onclick = () => loadPack(b.dataset.packKind, b.dataset.packId)));
+  Presets.fillCovers();
+}
+function closePackPicker() {
+  const el = document.getElementById('packPicker');
+  if (el) el.remove();
+}
+
 // Thème du jour du classement à l'aveugle (change chaque jour, différent du bracket du jour)
 function dailyTheme() {
   const all = [...DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label })), ...ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label }))];
@@ -713,24 +784,7 @@ function renderHome() {
     if (r.error) return toast(r.error, 'error');
     store.set('sc-session', { code: r.code, pid: r.pid, secret: r.secret });
   };
-  async function startPreset(kind, id) {
-    const n = getName();
-    if (!n || L.presetLoading) return;
-    L.presetLoading = true;
-    toast('Chargement du tournoi…');
-    try {
-      const data = await Presets.load(kind, id);
-      if (data.tracks.length < 16) throw new Error('Pas assez de sons pour ce thème');
-      const c = await call('create', { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' });
-      if (c.error) throw new Error(c.error);
-      store.set('sc-session', { code: c.code, pid: c.pid, secret: c.secret });
-      const r = await call('addTracks', { source: 'deezer', type: 'playlist', id: data.id, name: data.name, cover: data.cover, tracks: data.tracks, preset: true });
-      if (r.error) throw new Error(r.error);
-    } catch (e) {
-      toast(e.message || 'Impossible de charger ce tournoi', 'error');
-    }
-    L.presetLoading = false;
-  }
+  const startPreset = (kind, id) => { const n = getName(); if (n) loadPack(kind, id, { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' }); };
   const join = () => {
     const n = getName();
     const c = document.getElementById('code').value.trim().toUpperCase();
@@ -793,6 +847,14 @@ function renderLobby() {
     </div>
 
     <div>
+      ${host && !S.solo ? `
+      <div class="panel-block game-switch">
+        <div class="modes in-lobby">${Object.entries(MODES).map(([k, m]) => `<button class="${k === mode ? 'on' : ''}" data-switch="${k}" type="button">${h(m.label)}</button>`).join('')}</div>
+        ${mode !== 'qui' ? `<div class="pack-actions">
+          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
+          ${S.preset ? '<button class="textbtn" id="clearPack">Mettre nos propres playlists</button>' : ''}
+        </div>` : ''}
+      </div>` : !S.solo ? `<p class="dim game-label">${h(MODES[mode].label)}</p>` : ''}
       ${S.preset ? `
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
@@ -870,6 +932,15 @@ function renderLobby() {
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
   if (host) $app.querySelectorAll('[data-rounds]').forEach((b) => (b.onclick = () => call('settings', { rounds: +b.dataset.rounds })));
+  // changer de jeu ou de pack sans quitter le salon
+  $app.querySelectorAll('[data-switch]').forEach((b) => (b.onclick = async () => {
+    const r = await call('switchMode', { mode: b.dataset.switch });
+    if (r.error) toast(r.error, 'error');
+  }));
+  const pick = document.getElementById('pickPack');
+  if (pick) pick.onclick = openPackPicker;
+  const clr = document.getElementById('clearPack');
+  if (clr) clr.onclick = () => call('clearPreset');
   const copy = document.getElementById('copy');
   if (copy) copy.onclick = () => {
     navigator.clipboard?.writeText(invite).then(() => toast('Lien copié, envoie-le à tes potes'), () => prompt('Copie ce lien :', invite));
@@ -1070,7 +1141,7 @@ function renderGame() {
   const r = S.round;
   const sub = duel
     ? (m.special === 'revanche' ? 'Le son repêché contre le 2e de son podium : le gagnant va en quarts' : `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`)
-    : m.special === 'repechage'
+    : false
     ? `Seconde chance · une seule place : choisis le son à sauver`
     : m.podium
     ? `Podium ${r.matchIndex + 1} sur ${r.matchCount} · classe-les, les 2 meilleurs passent · ${r.remaining} sons encore en lice`
@@ -1161,10 +1232,12 @@ function updateReel(m) {
 }
 
 // nombre de sons à choisir : un son qualifié par un joker libère une place
-const needPicks = (m) => (m.podium ? Math.max(1, m.candidates.length - 1) : m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
+// podium : seul on classe ses 2 qualifiés, à plusieurs 1er/2e/3e (les points départagent)
+const needPicks = (m) => (m.podium ? (alone() ? Math.min(m.slots, m.candidates.length) : Math.max(1, m.candidates.length - 1)) : m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
 const RANK_TXT = ['1er', '2e', '3e', '4e'];
 // Podium : classement d'un résultat, par points
-const podiumOrder = (m) => [...m.songs.map((x) => x.key)].sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0));
+// ordre final du podium : celui calculé par le serveur (le même pour tous, égalités comprises)
+const podiumOrder = (m) => m.order || [...m.songs.map((x) => x.key)].sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0));
 
 function tileView(s, m) {
   const res = m.status === 'result';
@@ -1181,8 +1254,7 @@ function tileView(s, m) {
     if (m.podium) {
       const r = podiumOrder(m).indexOf(s.key);
       corner = `<span class="medal r${r + 1}">${r + 1}</span>`;
-      const t3 = r === 2 && !win ? '<span class="tag saved">Au repêchage</span>' : tag;
-      foot = `<div>${t3}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
+      foot = `<div>${tag}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
     } else foot = `<div>${tag}${alone() || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
   } else if (saved && !m.tiebreak) {
     cls += ' locked jokered';
@@ -1225,8 +1297,8 @@ function voteBar(m) {
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
   const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>`
-    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, du 1er au 3e.</p>`
-    : m.special === 'repechage' ? `<p class="podium-help">Les 3es des podiums ont une seconde chance. Survole-les pour les découvrir, puis choisis-en un.</p>` : '';
+    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, ${alone() ? 'ton 1er puis ton 2e' : 'du 1er au 3e. Personne ne voit tes choix'}.</p>`
+    : '';
   return `${tie}
   <div class="vote-bar">
     <div class="count" id="pickCount"></div>
@@ -1237,7 +1309,7 @@ function voteBar(m) {
 function gridView(m) {
   const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
   if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
-  return `${voteBar(m)}<div class="tiles ${m.podium || m.special === 'repechage' ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
+  return `${voteBar(m)}<div class="tiles ${m.podium ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
 }
 
 function duelView(m) {
@@ -1488,7 +1560,7 @@ function renderEnd() {
       <div class="end-actions">
         <button class="pill" id="share">Partager l'image</button>
         <button class="pill ghost" id="replay2" aria-label="Pause">❚❚ Pause</button>
-        ${isHost() ? '<button class="pill ghost" id="again">Nouvelle partie</button>' : ''}
+        ${isHost() ? '<button class="pill" id="replay">Rejouer</button><button class="pill ghost" id="again">Changer de jeu ou de pack</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
       </div>
     </div>
   </section>
@@ -1521,6 +1593,8 @@ function renderEnd() {
   btn.onclick = () => { if (Player.curKey === c.key) { Player.stop(); label(); } else playChamp(); };
   const again = document.getElementById('again');
   if (again) again.onclick = () => call('lobby');
+  const rp = document.getElementById('replay');
+  if (rp) rp.onclick = () => replay(rp);
   if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); playChamp(); }
   else label();
 }

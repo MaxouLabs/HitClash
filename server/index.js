@@ -211,7 +211,7 @@ io.on('connection', (socket) => {
     if (!r || r.phase !== 'lobby') throw new Error("Impossible d'ajouter une playlist maintenant");
     if (preset && socket.data.pid !== r.hostId) throw new Error('Seul le maître du jeu choisit le tournoi');
     if (r.preset && !preset) throw new Error('Ce salon joue un tournoi tout prêt');
-    if (source !== 'deezer' || !/^\d{1,20}$/.test(String(id)) || !Array.isArray(tracks)) throw new Error('Playlist invalide');
+    if (source !== 'deezer' || !/^[a-z0-9-]{1,40}$/i.test(String(id)) || !Array.isArray(tracks)) throw new Error('Playlist invalide');
     const str = (v, n) => String(v == null ? '' : v).slice(0, n);
     const okUrl = (u) => (typeof u === 'string' && /^https:\/\/[a-z0-9.-]+\.(dzcdn\.net|deezer\.com)\//i.test(u) ? u.slice(0, 600) : null);
     const clean = cleanClientTracks(tracks);
@@ -301,6 +301,45 @@ io.on('connection', (socket) => {
     if (!r) return;
     r.useJoker(socket.data.pid, key);
     ack && ack({ ok: true });
+  }));
+
+  // Changer de jeu sans quitter le salon (mêmes joueurs, mêmes playlists)
+  socket.on('switchMode', safe(({ mode }, ack) => {
+    const r = room();
+    if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') throw new Error('Seul le maître du jeu peut changer de jeu');
+    const Cls = mode === 'qui' ? WhoRoom : mode === 'aveugle' ? BlindRoom : Room;
+    if (r.mode === (mode === 'qui' || mode === 'aveugle' ? mode : 'tournoi')) return ack && ack({ ok: true });
+    clearTimeout(r.timer);
+    clearTimeout(r.closeTimer);
+    const nr = new Cls(r.code, { solo: r.solo && mode !== 'qui' }, broadcast);
+    nr.players = r.players;
+    nr.hostId = r.hostId;
+    nr.preset = r.preset;
+    // « C'est le son de qui ? » se joue avec les playlists de chacun : on retire le pack tout prêt
+    if (nr.mode === 'qui' && nr.preset) {
+      const host = nr.players.get(nr.hostId);
+      host.links = [];
+      nr.rebuildTracks(host);
+      nr.preset = null;
+    }
+    nr.reset();
+    rooms.set(r.code, nr);
+    ack && ack({ ok: true });
+    broadcast(nr);
+  }));
+
+  // Retirer le pack tout prêt : le salon redevient libre (chacun ajoute ses playlists)
+  socket.on('clearPreset', safe((_, ack) => {
+    const r = room();
+    if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') throw new Error('Seul le maître du jeu peut changer de pack');
+    if (r.preset) {
+      const host = r.players.get(r.hostId);
+      host.links = [];
+      r.rebuildTracks(host);
+      r.preset = null;
+    }
+    ack && ack({ ok: true });
+    broadcast(r);
   }));
 
   socket.on('lobby', safe(() => {

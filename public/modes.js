@@ -148,7 +148,7 @@ function renderWhoEnd() {
       ${(E.songs || []).map((s) => `<li><img src="${img(s.cover)}" alt="" /><div class="ellipsis"><b>${h(s.title)}</b><span class="dim">${h(s.artist)}</span></div><span>${s.owners.length ? s.owners.map((id) => playerById(id)).filter(Boolean).map(dot).join(' ') : '<span class="dim">Intrus</span>'}</span></li>`).join('')}
     </ul>
     <div class="end-actions">
-      ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : ''}
+      ${isHost() ? '<button class="pill" id="replay">Rejouer</button><button class="pill ghost" id="again">Changer de jeu ou de pack</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
       <button class="pill ghost" id="quit">Accueil</button>
     </div>
   </section>`;
@@ -222,7 +222,7 @@ function renderBlindEnd() {
       <ol>${E.order.map((s) => `<li>${h(s.title)} <span class="dim">· ${h(s.artist)}</span></li>`).join('')}</ol>
     </details>
     <div class="end-actions">
-      ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : ''}
+      ${isHost() ? '<button class="pill" id="replay">Rejouer</button><button class="pill ghost" id="again">Changer de jeu ou de pack</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
       <button class="pill ghost" id="quit">Accueil</button>
     </div>
   </section>`;
@@ -232,6 +232,8 @@ function renderBlindEnd() {
 function bindModeEnd() {
   const again = document.getElementById('again');
   if (again) again.onclick = () => call('lobby');
+  const rp = document.getElementById('replay');
+  if (rp) rp.onclick = () => replay(rp);
   const quit = document.getElementById('quit');
   if (quit) quit.onclick = () => leave();
 }

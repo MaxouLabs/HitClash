@@ -24,6 +24,9 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
   if (st.error) throw new Error(st.error);
 
   let matches = 0, ties = 0, jokers = 0, podiums = 0;
+const votesBy = {}, checked = new Set(), podiumOf = [];
+let audits = 0, errors = 0;
+const fail = (msg) => { errors++; console.log('ERREUR AUDIT :', msg); };
   const seenRounds = new Set();
   const t0 = Date.now();
   while (Date.now() - t0 < 120000) {
@@ -33,13 +36,45 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
     if (s0.phase === 'end') {
       console.log('FIN ✔ champion:', s0.champion.title, '| scores:', s0.scores.map((x) => x.name + '=' + x.score).join(' '));
       console.log('tours:', [...seenRounds].join(' → '));
+      console.log(`audit : ${audits} résultats vérifiés, ${errors} erreur(s)`);
+      if (errors) process.exit(2);
       console.log(`matchs: ${matches}, égalités revotées: ${ties}, jokers: ${jokers}, podiums votés: ${podiums}, révélation: ${s0.reveal.length} sons, tableau: ${s0.bracket.map((r) => r.duels.length).join('/')}`);
       clients.forEach((c) => c.s.close());
       process.exit(0);
     }
+    // ---- Audit : chaque résultat doit correspondre exactement aux votes envoyés ----
+    if (s0.phase === 'playing' && s0.match && s0.match.status === 'result' && !checked.has(s0.match.id)) {
+      const M = s0.match;
+      checked.add(M.id);
+      const V = votesBy[M.id] || {};
+      const exp = {};
+      for (const k of M.songs.map((x) => x.key)) exp[k] = 0;
+      for (const [who, v] of Object.entries(V)) if (!who.endsWith('t')) v.picks.forEach((k, i) => (exp[k] += v.podium ? v.picks.length - i : 1));
+      const hadTie = Object.keys(V).some((w) => w.endsWith('t'));
+      for (const k of Object.keys(exp)) {
+        const got = M.tally[k] || 0;
+        if (!hadTie && Math.abs(got - exp[k]) > 1e-9) fail(`tally faux pour ${k}: ${got} au lieu de ${exp[k]}`);
+        if (hadTie && Math.floor(got + 1e-9) !== exp[k]) fail(`tally (égalité) faux pour ${k}: ${got} / ${exp[k]}`);
+      }
+      const keep = s0.round.stage === 'duel' ? 1 : M.keep;
+      if (M.winners.length !== keep) fail(`${M.winners.length} qualifiés au lieu de ${keep}`);
+      const saved = M.saved || [];
+      const free = M.winners.filter((k) => !saved.includes(k));
+      for (const w of free) for (const l of M.losers) if ((M.tally[w] || 0) < (M.tally[l] || 0) - 1e-9) fail(`${w} qualifié avec moins de voix que ${l} éliminé`);
+      if (M.podium) {
+        if (M.order[0] !== M.winners[0] && (M.tally[M.order[0]] || 0) < (M.tally[M.winners[0]] || 0)) fail('ordre du podium incohérent');
+        podiumOf.push(M.winners.slice());
+      }
+      if (s0.round.stage === 'duel' && /Quarts/.test(s0.round.name)) {
+        const pair = M.songs.map((x) => x.key);
+        if (podiumOf.some((p) => pair.every((k) => p.includes(k)))) fail('quart de finale entre deux sons du même podium');
+      }
+      audits++;
+    }
     for (const c of clients) {
       const S = c.state;
       if (!S || S.phase !== 'playing' || !S.match) continue;
+      if ((S.match.podium || S.round.stage === 'duel') && Object.keys(S.match.picks || {}).length) fail('votes visibles au podium ou en duel');
       seenRounds.add(S.round.name);
       const m = S.match;
       const tag = m.id + (m.tiebreak ? 't' : '');
@@ -54,10 +89,11 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
         }
         const M = c.state.match;
         const saved = M.tiebreak ? [] : M.saved || [];
-        const need = M.podium ? Math.max(1, M.candidates.length - 1) : M.tiebreak ? M.slots : M.keep - saved.length;
+        const need = M.podium ? (clients.length === 1 ? Math.min(M.slots, M.candidates.length) : Math.max(1, M.candidates.length - 1)) : M.tiebreak ? M.slots : M.keep - saved.length;
         if (M.podium && c === clients[0]) podiums++;
         const picks = [...M.candidates].filter((k) => !saved.includes(k)).sort(() => Math.random() - 0.5).slice(0, need);
         const r = await call(c.s, 'vote', { matchId: m.id, picks });
+        if (!r.error) { (votesBy[m.id] = votesBy[m.id] || {})[S.you + (M.tiebreak ? 't' : '')] = { picks, podium: M.podium }; }
         if (r && r.error && !/terminé/.test(r.error)) throw new Error('vote: ' + r.error);
       }
     }
