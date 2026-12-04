@@ -134,7 +134,7 @@ const GENRES = [
   { label: 'Chanson française', id: 52, coverArtist: 'Stromae', q: ['chanson française', 'variété française'], re: /chanson|variét|bleu blanc/i },
   { label: 'Latino', id: 197, foreignOk: true, coverArtist: 'Bad Bunny', q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
   { label: 'Soul & Funk', id: 169, coverArtist: 'Stevie Wonder', q: ['soul', 'funk'], re: /soul|funk/i },
-  { label: 'Afro', id: 2, coverArtist: 'Burna Boy', q: ['afro'], re: /afro/i },
+  { label: 'Afro', id: 2, foreignOk: true, coverArtist: 'Burna Boy', q: ['afro'], re: /afro/i },
   { label: 'Reggae', id: 144, coverArtist: 'Bob Marley', q: ['reggae'], re: /reggae/i },
   { label: 'Rap FR old school', id: 'rapfrold', chart: false, coverArtist: 'IAM', q: ['rapstars années 1990', 'rapstars années 2000'], re: /rapstars\s*:\s*années (1990|2000)|old school/i,
     artists: ['IAM', 'Suprême NTM', 'MC Solaar', 'Booba', 'Rohff', 'Lunatic', 'Diam\'s', 'Oxmo Puccino', '113', 'Mafia K\'1 Fry', 'Psy 4 de la Rime', 'Sniper', 'Kery James', 'La Fouine', 'Sefyu', 'Sexion d\'Assaut', 'Assassin', 'Ärsenik', 'Fonky Family', 'Disiz', 'Akhenaton', 'Passi', 'Ministère A.M.E.R.', 'Tandem', 'Médine', 'Youssoupha', 'Soprano', 'Keny Arkana', 'Busta Flex', 'Doc Gynéco'] },
@@ -165,6 +165,8 @@ function dailyArtist() {
 // on écarte ces playlists et les sons écrits dans un autre alphabet, sauf pour les styles où c'est voulu (K-pop…).
 const NON_LATIN = /[\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
 const FOREIGN_PL = /deutsch|deutschland|español|espanol|en español|italian|italiano|portugu|brasil|brazil|japan|japon|japanese|korea|corée|coréen|türk|turk|polsk|polska|nederland|svensk|norsk|dansk|suomi|thai|indonesia|bahasa|hindi|bollywood|desi|arab|mandarin|c-?pop|j-?pop|chinese|chinois|vietnam|pinoy|filipino|malaysia|россия|русск/i;
+// éditeurs Deezer d'autres pays (ex. « Editora Deezer Brasil », « Deezer Japan »)
+const FOREIGN_EDITOR = /brasil|brazil|japan|korea|asia|deutschland|germany|españa|spain|latam|méxico|mexico|italia|türkiye|turkey|indonesia|thailand|india|philippines|polska|arab|mena|africa/i;
 const latinOk = (t) => !NON_LATIN.test(t.title || '') && !NON_LATIN.test(t.artist || '');
 const keepTracks = (list, def) => (def && def.foreignOk ? list : list.filter(latinOk));
 
@@ -229,7 +231,7 @@ const Presets = {
           const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(q) + '&limit=50');
           for (const pl of r.data || []) {
             const byDeezer = /deezer/i.test((pl.user && pl.user.name) || '');
-            const foreign = !def.foreignOk && (FOREIGN_PL.test(pl.title) || NON_LATIN.test(pl.title));
+            const foreign = !def.foreignOk && (FOREIGN_PL.test(pl.title) || NON_LATIN.test(pl.title) || FOREIGN_EDITOR.test((pl.user && pl.user.name) || ''));
             if (byDeezer && !foreign && pl.nb_tracks >= 30 && def.re.test(pl.title) && !(def.not && def.not.test(pl.title)) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
           }
         } catch {}
