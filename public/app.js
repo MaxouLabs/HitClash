@@ -155,7 +155,11 @@ const THEMES = [
   // les vraies musiques de jeux vidéo : on cherche les thèmes connus un par un
   { label: 'Jeux vidéo', id: 'gaming', chart: false, q: [], re: /^$/, cover: 'Super Mario Bros theme',
     tracksQ: ['Super Mario Bros theme', 'Zelda main theme', 'Tetris theme', 'Megalovania Toby Fox', 'Minecraft Sweden C418', 'Halo theme', 'Skyrim Dragonborn', 'Still Alive Portal', 'Pokemon theme', 'Sonic green hill zone', 'Mario Kart theme', 'Zelda song of storms', 'Final Fantasy prelude', 'Final Fantasy victory fanfare', 'Kingdom Hearts Simple and Clean', 'Assassin\'s Creed Ezio\'s Family', 'Red Dead Redemption Far Away', 'GTA San Andreas theme', 'The Last of Us Santaolalla', 'Witcher 3 Geralt of Rivia', 'Halo Mjolnir', 'Doom E1M1', 'Street Fighter Guile theme', 'Pac-Man theme', 'Donkey Kong Country Aquatic Ambience', 'Crash Bandicoot theme', 'Animal Crossing theme', 'Wii Shop Channel', 'Super Smash Bros Brawl theme', 'Metal Gear Solid theme', 'Castlevania Bloody Tears', 'Hollow Knight theme', 'Undertale Hopes and Dreams', 'Celeste Resurrections', 'Cuphead Floral Fury', 'Elden Ring theme', 'Mass Effect Vigil', 'League of Legends Legends Never Die', 'Fortnite default dance', 'Among Us theme', 'Overwatch theme', 'Pokemon Center theme', 'Super Mario 64 Dire Dire Docks', 'Zelda Gerudo Valley', 'Mario underground theme', 'Tetris Korobeiniki', 'Sonic Chemical Plant Zone', 'Halo Infinite theme', 'God of War theme', 'Uncharted Nate\'s Theme', 'Persona 5 Life Will Change', 'Genshin Impact theme', 'Rayman theme', 'Dark Souls Gwyn', 'Bioshock theme',
-      'Zelda Breath of the Wild theme', 'Mario Galaxy Gusty Garden', 'Pokemon battle theme', 'Kirby Green Greens', 'Metroid theme', 'Star Fox Corneria', 'Banjo Kazooie Spiral Mountain', 'Chrono Trigger Corridors of Time', 'Sonic His World', 'Halo 3 One Final Effort', 'Call of Duty Modern Warfare 2 theme', 'Battlefield theme', 'Diablo Tristram', 'World of Warcraft Seasons of War', 'Age of Empires theme', 'The Sims theme', 'Angry Birds theme', 'Plants vs Zombies Grasswalk', 'Terraria theme', 'Stardew Valley Spring', 'Journey Apotheosis', 'Ori Light of Nibel', 'Destiny The Traveler', 'Spider-Man PS4 theme', 'Batman Arkham Knight theme', 'Mortal Kombat theme', 'Wii Sports theme', 'Mii Channel theme', 'Zelda Lost Woods', 'Pokemon Lavender Town', 'Super Mario World overworld', 'Splatoon Splattack', 'Hades No Escape', 'Doom Eternal BFG Division', 'Minecraft Wet Hands', 'Tomb Raider theme', 'Silent Hill Theme of Laura', 'Resident Evil save room', 'Need for Speed Most Wanted theme'] },
+      'Zelda Breath of the Wild theme', 'Mario Galaxy Gusty Garden', 'Pokemon battle theme', 'Kirby Green Greens', 'Metroid theme', 'Star Fox Corneria', 'Banjo Kazooie Spiral Mountain', 'Chrono Trigger Corridors of Time', 'Sonic His World', 'Halo 3 One Final Effort', 'Call of Duty Modern Warfare 2 theme', 'Battlefield theme', 'Diablo Tristram', 'World of Warcraft Seasons of War', 'Age of Empires theme', 'The Sims theme', 'Angry Birds theme', 'Plants vs Zombies Grasswalk', 'Terraria theme', 'Stardew Valley Spring', 'Journey Apotheosis', 'Ori Light of Nibel', 'Destiny The Traveler', 'Spider-Man PS4 theme', 'Batman Arkham Knight theme', 'Mortal Kombat theme', 'Wii Sports theme', 'Mii Channel theme', 'Zelda Lost Woods', 'Pokemon Lavender Town', 'Super Mario World overworld', 'Splatoon Splattack', 'Hades No Escape', 'Doom Eternal BFG Division', 'Minecraft Wet Hands', 'Tomb Raider theme', 'Silent Hill Theme of Laura', 'Resident Evil save room', 'Need for Speed Most Wanted theme'],
+    // bandes originales officielles : quelques morceaux de chacune
+    albumsQ: ['Undertale soundtrack Toby Fox', 'Minecraft Volume Alpha', 'Minecraft Volume Beta', 'Celeste original soundtrack', 'Hollow Knight original soundtrack', 'Hades original soundtrack', 'Skyrim original game soundtrack', 'The Legend of Zelda Breath of the Wild original soundtrack', 'Final Fantasy VII original soundtrack', 'Red Dead Redemption 2 original soundtrack', 'Witcher 3 Wild Hunt soundtrack', 'Cuphead original soundtrack', 'Stardew Valley original soundtrack', 'Super Mario Odyssey original soundtrack', 'Ori and the Blind Forest original soundtrack', 'Journey original soundtrack', 'Doom original game soundtrack Mick Gordon', 'Persona 5 original soundtrack', 'NieR Automata original soundtrack', 'Animal Crossing New Horizons soundtrack', 'Kingdom Hearts original soundtrack', 'Assassin\'s Creed II original game soundtrack', 'The Last of Us original score', 'God of War original soundtrack', 'Mass Effect original soundtrack', 'Terraria soundtrack', 'Sonic Mania soundtrack', 'Super Mario Galaxy original soundtrack', 'Bioshock original soundtrack', 'Fallout 4 original soundtrack', 'Ghost of Tsushima soundtrack', 'Elden Ring original soundtrack', 'Dark Souls III original soundtrack', 'Halo 3 original soundtrack', 'Pokemon Sword Shield soundtrack', 'Spider-Man original video game soundtrack'],
+    // compilations de musiques de jeux (Nintendo : Mario, Zelda, DK, Pokémon…)
+    playlists: ['2221238426'] },
   { label: 'Soirée', id: 'soiree', chart: false, q: ['soirée', 'party hits'], re: /soirée au top|party hits|dance party|carré vip|soirée/i, not: /chicha|lounge|piano bar/i },
   { label: 'Love songs', id: 'love', chart: false, q: ['love songs', 'ballads'], re: /love classics|love ballads|love songs|ballads|all you need is love/i, not: /piano|xmas|noël/i },
   { label: 'Hits TikTok', id: 'tiktok', chart: false, q: ['tiktok', 'viral'], re: /tiktok|viral|t'as capté|trends/i, not: /instrumental|booktok/i },
@@ -205,16 +209,37 @@ const Presets = {
     const g = ALL_GENRES.find((x) => String(x.id) === String(id));
     let base = [];
     if (g.tracksQ) {
-      // un son par thème connu (en évitant remix, slowed, lofi…), thèmes tirés au hasard à chaque partie
-      const qs = [...g.tracksQ].sort(() => Math.random() - 0.5);
-      const lists = await Promise.all(qs.map(async (q) => {
+      // Deezer limite à ~50 requêtes / 5 s : on envoie par petits paquets pour ne rien perdre
+      const inBatches = async (items, fn, size = 9) => {
+        const out = [];
+        for (let i = 0; i < items.length; i += size) {
+          if (i) await new Promise((r) => setTimeout(r, 1050));
+          out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
+        }
+        return out;
+      };
+      const junk = /remix|slowed|sped|hardtekk|lo.?fi|reverb|nightcore|8.?bit cover|ringtone|karaoke/i;
+      const mixd = (a) => [...a].sort(() => Math.random() - 0.5);
+      // 1) un son par thème connu (une seule version), 2) quelques morceaux de vraies bandes originales,
+      // 3) des compilations de musiques de jeux. Tout est tiré au hasard à chaque partie.
+      const themes = await inBatches(mixd(g.tracksQ).slice(0, 40), async (q) => {
         try {
           const r = await Deezer.jsonp('https://api.deezer.com/search/track?q=' + encodeURIComponent(q) + '&limit=5');
-          const ok = (r.data || []).filter((t) => t.preview && !/remix|slowed|sped|hardtekk|lo.?fi|reverb|nightcore|8.?bit cover|ringtone/i.test(t.title + ' ' + t.album.title));
-          return ok.slice(0, 1).map((t) => mapDz(t)); // une seule version par thème
+          return (r.data || []).filter((t) => t.preview && !junk.test(t.title + ' ' + t.album.title)).slice(0, 1).map((t) => mapDz(t));
         } catch { return []; }
-      }));
-      base = lists.flat();
+      }, 10);
+      const albums = await inBatches(mixd(g.albumsQ || []).slice(0, 15), async (q) => {
+        try {
+          const r = await Deezer.jsonp('https://api.deezer.com/search/album?q=' + encodeURIComponent(q) + '&limit=3');
+          const al = (r.data || []).find((a) => a.nb_tracks >= 8 && /soundtrack|ost|original|volume|score|music/i.test(a.title));
+          if (!al) return [];
+          const tr = await Deezer.jsonp(`https://api.deezer.com/album/${al.id}/tracks?limit=100`);
+          return mixd((tr.data || []).filter((t) => t.preview && !junk.test(t.title))).slice(0, 3).map((t) => mapDz(t, al.cover_big));
+        } catch { return []; }
+      }, 5);
+      const comps = Promise.all((g.playlists || []).map((id) => Deezer.importList('playlist', id).then((l) => mixd(l.tracks.filter((t) => !junk.test(t.title))).slice(0, 25)).catch(() => [])));
+      const [a, b, c] = [themes, albums, await comps];
+      base = keepTracks([...a.flat(), ...b.flat(), ...c.flat()], g);
     } else if (g.artists) {
       // une quinzaine d'artistes tirés au hasard, leurs titres les plus connus
       const names = [...new Set(g.artists)].sort(() => Math.random() - 0.5).slice(0, 16);
