@@ -189,6 +189,7 @@ class Room {
     const seen = new Set();
     for (const p of this.players.values()) {
       if (!p.connected && this.phase === 'lobby') continue;
+      if (this.preset && p.id !== this.hostId) continue; // pack tout prêt : seuls ses sons comptent
       for (const t of p.tracks) seen.add(t.dkey);
     }
     return seen.size;
@@ -234,15 +235,20 @@ class Room {
     this.phase = 'preparing';
     this.prep = { done: 0, target: 0, message: 'Mélange des playlists…' };
     this.emit(this);
+    const gen = (this.gen = (this.gen || 0) + 1);
 
     try {
-      await this.buildPool(players);
+      // pack tout prêt : uniquement les sons du pack (ceux du maître du jeu)
+      await this.buildPool(this.preset ? players.filter((p) => p.id === this.hostId) : players);
     } catch (e) {
+      if (this.gen !== gen) return;
       this.phase = 'lobby';
       this.notice = { type: 'error', text: e.message };
       this.emit(this);
       return;
     }
+    // retour au salon ou autre lancement pendant la préparation : on abandonne celle-ci
+    if (this.gen !== gen || this.phase !== 'preparing') return;
     this.phase = 'playing';
     this.startRound(shuffle([...this.pool.keys()]));
   }
@@ -285,7 +291,9 @@ class Room {
     while (ok.length < goal && i < order.length) {
       const batch = order.slice(i, i + Math.min(8, goal - ok.length + 2));
       i += batch.length;
+      const gen = this.gen;
       const res = await Promise.all(batch.map((t) => this.enrich(t)));
+      if (this.gen !== gen || this.phase !== 'preparing') throw new Error('Préparation annulée');
       for (const t of res) if (t && ok.length < goal) ok.push(t);
       this.prep.done = ok.length;
       this.emit(this);
@@ -445,12 +453,17 @@ class Room {
       if (uniq.length !== n) throw new Error(`Classe ${n} son${n > 1 ? 's' : ''}`);
     } else {
       const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
-      if (uniq.length < need || uniq.length > m.slots) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
+      if (uniq.length !== need) throw new Error(`Choisis ${need} son${need > 1 ? 's' : ''}`);
     }
     m.votes[pid] = uniq;
     m.drafts[pid] = uniq;
     this.checkAllVoted();
     this.emit(this);
+  }
+
+  // un joueur est parti ou s'est déconnecté : la partie ne doit jamais rester bloquée
+  onPlayersChanged() {
+    if (this.match && this.match.status === 'voting') this.checkAllVoted();
   }
 
   checkAllVoted() {
@@ -552,7 +565,19 @@ class Room {
       m.randomTie = !m.podium || firstTwoSame;
     }
     // ordre final du groupe (podium : 1er, 2e, 3e, 4e) calculé ici une fois pour toutes, le même pour tous
-    m.order = [...m.winners, ...shuffle(m.keys.filter((k) => !m.winners.includes(k))).sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0))];
+    if (m.podium) {
+      // points, puis nombre de 1res places, puis de 2es places, puis hasard
+      const rc = (k, r) => Object.entries(m.votes).filter(([pid, picks]) => this.players.get(pid)?.connected && picks[r] === k).length;
+      const prof = (k) => [m.tally[k] || 0, rc(k, 0), rc(k, 1)];
+      const cmp = (a, b) => { const A = prof(a), B = prof(b); return B[0] - A[0] || B[1] - A[1] || B[2] - A[2]; };
+      const losersP = m.keys.filter((k) => !m.winners.includes(k));
+      m.winners = shuffle(m.winners).sort(cmp);
+      m.order = [...m.winners, ...shuffle(losersP).sort(cmp)];
+      // tirage au sort seulement si le dernier qualifié et le premier éliminé sont parfaitement à égalité
+      m.randomTie = !!losersP.length && cmp(m.winners[m.winners.length - 1], m.order[m.winners.length]) === 0;
+    } else {
+      m.order = [...m.winners, ...shuffle(m.keys.filter((k) => !m.winners.includes(k))).sort((a, b) => (m.tally[b] || 0) - (m.tally[a] || 0))];
+    }
     m.losers = m.keys.filter((k) => !m.winners.includes(k));
     this.showResult();
   }

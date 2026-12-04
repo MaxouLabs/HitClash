@@ -116,10 +116,11 @@ function broadcast(room) {
 
 function attach(socket, room, pid) {
   const old = sockets.get(pid);
-  if (old && old.id !== socket.id) old.disconnect(true);
+  // on enregistre le nouveau socket AVANT de couper l'ancien : sinon sa déconnexion retirerait le joueur
+  sockets.set(pid, socket);
   socket.data.code = room.code;
   socket.data.pid = pid;
-  sockets.set(pid, socket);
+  if (old && old.id !== socket.id) { old.data.pid = null; old.disconnect(true); }
   socket.join(room.code);
   room.setConnected(pid, true);
 }
@@ -250,8 +251,11 @@ io.on('connection', (socket) => {
     if (!r) throw new Error('Salon introuvable');
     // « C'est le son de qui ? » : les intrus (sons de personne) sont choisis par le navigateur du maître du jeu
     const p = r.mode === 'qui' ? r.start(socket.data.pid, { decoys: cleanClientTracks((data || {}).decoys).slice(0, 300) }) : r.start(socket.data.pid);
+    // les erreurs de vérification (avant la préparation) arrivent tout de suite : on les renvoie au joueur
+    const early = await Promise.race([p.then(() => null, (e) => e), new Promise((res) => setTimeout(() => res(null), 40))]);
+    if (early) throw early;
     ack && ack({ ok: true });
-    await p;
+    await p.catch(() => {});
   }));
 
   socket.on('vote', safe(({ matchId, picks }, ack) => {
@@ -354,13 +358,14 @@ io.on('connection', (socket) => {
     sockets.delete(socket.data.pid);
     socket.data.code = null;
     if (!r.players.size) rooms.delete(r.code);
-    else broadcast(r);
+    else { r.onPlayersChanged(); broadcast(r); }
   }));
 
   socket.on('disconnect', () => {
     const r = room();
     if (!r || sockets.get(socket.data.pid) !== socket) return;
     r.setConnected(socket.data.pid, false);
+    r.onPlayersChanged();
     if (![...r.players.values()].some((p) => p.connected) && r.phase === 'lobby') rooms.delete(r.code);
     else broadcast(r);
   });

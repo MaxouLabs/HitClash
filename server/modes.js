@@ -57,6 +57,8 @@ class WhoRoom extends Room {
     const players = this.activePlayers();
     if (players.length < 2) throw new Error('Il faut au moins 2 joueurs : chacun devine les sons des autres');
     if (players.some((p) => !p.tracks.length)) throw new Error('Chaque joueur doit ajouter au moins une playlist');
+    // à 2, sans intrus, la réponse serait toujours « l'autre joueur » : il faut des intrus
+    if (players.length === 2 && decoys.length < 5 && !players.every((p) => p.tracks.every((t) => t.source === 'demo'))) throw new Error('Impossible de charger les intrus, réessaie dans un instant');
 
     const rounds = this.settings.rounds;
     this.reset();
@@ -87,8 +89,10 @@ class WhoRoom extends Room {
       // on garde le bon nombre de manches en équilibrant intrus et sons des joueurs
       const dec = keys.filter((k) => !this.pool.get(k).owners.length).slice(0, nDecoys);
       const own = keys.filter((k) => this.pool.get(k).owners.length).slice(0, rounds - dec.length);
+      if (this.phase !== 'preparing') return; // retour au salon pendant la préparation
       this.qKeys = shuffle([...own, ...dec]);
     } catch (e) {
+      if (this.phase !== 'preparing') return;
       this.phase = 'lobby';
       this.notice = { type: 'error', text: e.message };
       this.emit(this);
@@ -103,6 +107,8 @@ class WhoRoom extends Room {
     if (this.qIndex >= this.qKeys.length) return this.finishWho();
     const key = this.qKeys[this.qIndex];
     const owners = this.pool.get(key).owners;
+    // le propriétaire a quitté la partie : personne ne pourrait trouver la bonne réponse
+    if (owners.length && !owners.some((o) => this.players.has(o))) { this.qIndex++; return this.nextQuestion(); }
     const voters = this.activePlayers().filter((p) => !owners.includes(p.id)).map((p) => p.id);
     if (!voters.length) { this.qIndex++; return this.nextQuestion(); }
     this.q = { id: Math.random().toString(36).slice(2, 9), key, owners, voters, guesses: {}, times: {}, status: 'listen', started: Date.now(), ends: Date.now() + LISTEN_MS };
@@ -136,6 +142,7 @@ class WhoRoom extends Room {
     let fooled = 0;
     for (const v of q.voters) {
       const g = q.guesses[v];
+      if (!g) continue; // pas de réponse : ni point, ni « piégé »
       const right = q.owners.length ? q.owners.includes(g) : g === 'intrus';
       if (right) add(v, 2);
       else fooled++;
@@ -155,8 +162,12 @@ class WhoRoom extends Room {
     this.emit(this);
   }
 
+  onPlayersChanged() {
+    this.setConnected('', true);
+  }
+
   setConnected(id, connected) {
-    super.setConnected(id, connected);
+    if (id) super.setConnected(id, connected);
     const q = this.q;
     if (q && q.status === 'listen' && !q.voters.filter((v) => this.players.get(v)?.connected && !(v in q.guesses)).length) {
       clearTimeout(this.timer);
@@ -231,17 +242,23 @@ class BlindRoom extends Room {
   async start(byId) {
     if (byId !== this.hostId) throw new Error('Seul le maître du jeu peut lancer la partie');
     if (this.phase !== 'lobby') return;
-    const host = this.players.get(this.hostId);
     const n = this.settings.count;
-    if (!host || host.tracks.length < n) throw new Error('Le thème n’est pas encore chargé');
+    // pack tout prêt : ses sons ; sinon les playlists de tout le monde, mélangées
+    const src = this.preset ? [this.players.get(this.hostId)] : this.activePlayers();
+    const seen = new Set();
+    const all = [];
+    for (const p of src) for (const t of (p ? p.tracks : [])) if (!seen.has(t.dkey)) { seen.add(t.dkey); all.push(t); }
+    if (all.length < n) throw new Error(this.preset ? 'Le thème n’est pas encore chargé' : `Il faut au moins ${n} sons différents`);
     this.reset();
     this.phase = 'preparing';
     this.emit(this);
     try {
-      const keys = await prepareSongs(this, shuffle(host.tracks).slice(0, n + 6), () => []);
+      const keys = await prepareSongs(this, shuffle(all).slice(0, n + 6), () => []);
+      if (this.phase !== 'preparing') return;
       if (keys.length < n) throw new Error('Pas assez de sons avec un extrait audio');
       this.bKeys = keys.slice(0, n);
     } catch (e) {
+      if (this.phase !== 'preparing') return;
       this.phase = 'lobby';
       this.notice = { type: 'error', text: e.message };
       this.emit(this);
@@ -298,6 +315,10 @@ class BlindRoom extends Room {
 
   setConnected(id, connected) {
     super.setConnected(id, connected);
+    this.onPlayersChanged();
+  }
+
+  onPlayersChanged() {
     if (this.phase === 'playing' && this.bStatus) this.checkAllPlaced();
   }
 
