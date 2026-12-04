@@ -481,7 +481,7 @@ const Player = {
 // Seul dans la salle (solo, ou tournoi tout prêt lancé tout seul) : pas de pastilles ni de jokers
 const alone = () => S.solo || S.players.filter((p) => p.connected).length <= 1;
 // Podium et repêchage : sons cachés jusqu'au survol, pour garder la surprise
-const masked = (m) => m.podium && m.status === 'voting';
+const masked = (m) => (m.podium || m.special === 'repechage') && m.status === 'voting';
 
 // Chaque manche fait entendre un autre passage du son : on ne réentend jamais les mêmes 5 secondes
 function extractStart() {
@@ -1197,9 +1197,9 @@ function renderGame() {
 
   const r = S.round;
   const sub = duel
-    ? (m.special === 'revanche' ? 'Le son repêché contre le 2e de son podium : le gagnant va en quarts' : `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`)
-    : false
-    ? `Seconde chance · une seule place : choisis le son à sauver`
+    ? (m.special === 'barrage' ? 'Barrage : le son repêché contre le 2e d\u2019un autre podium, le gagnant va en quarts' : `Duel ${r.matchIndex + 1} sur ${r.matchCount} · ${r.remaining} sons encore en lice`)
+    : m.special === 'repechage'
+    ? `Repêchage · une seule place : choisis le son à sauver`
     : m.podium
     ? `Podium ${r.matchIndex + 1} sur ${r.matchCount} · classe-les, les 2 meilleurs passent · ${r.remaining} sons encore en lice`
     : `${m.songs.length === 4 ? 'Carré' : 'Poule'} ${r.matchIndex + 1} sur ${r.matchCount} · on en garde ${m.keep} sur ${m.songs.length} · ${r.remaining} sons encore en lice`;
@@ -1290,7 +1290,7 @@ function updateReel(m) {
 
 // nombre de sons à choisir : un son qualifié par un joker libère une place
 // podium : seul on classe ses 2 qualifiés, à plusieurs 1er/2e/3e (les points départagent)
-const needPicks = (m) => (m.podium ? (alone() ? Math.min(m.slots, m.candidates.length) : Math.max(1, m.candidates.length - 1)) : m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
+const needPicks = (m) => (m.podium ? Math.max(1, m.candidates.length - 1) : m.tiebreak ? m.slots : m.keep - (m.saved || []).length);
 const RANK_TXT = ['1er', '2e', '3e', '4e'];
 // Podium : classement d'un résultat, par points
 // ordre final du podium : celui calculé par le serveur (le même pour tous, égalités comprises)
@@ -1311,7 +1311,8 @@ function tileView(s, m) {
     if (m.podium) {
       const r = podiumOrder(m).indexOf(s.key);
       corner = `<span class="medal r${r + 1}">${r + 1}</span>`;
-      foot = `<div>${tag}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
+      const t3 = r === 2 && !win ? '<span class="tag saved">Au repêchage</span>' : tag;
+      foot = `<div>${t3}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
     } else foot = `<div>${tag}${alone() || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
   } else if (saved && !m.tiebreak) {
     cls += ' locked jokered';
@@ -1354,7 +1355,8 @@ function voteBar(m) {
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
   const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>`
-    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, ${alone() ? 'ton 1er puis ton 2e' : 'du 1er au 3e. Personne ne voit tes choix'}.</p>`
+    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, du 1er au 3e${alone() ? '' : '. Personne ne voit tes choix'}. Le 3e part au repêchage.</p>`
+    : m.special === 'repechage' ? `<p class="podium-help">Seconde chance : les 3es des podiums. Survole-les pour les découvrir, puis sauve-en un.</p>`
     : '';
   return `${tie}
   <div class="vote-bar">
@@ -1366,7 +1368,7 @@ function voteBar(m) {
 function gridView(m) {
   const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
   if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
-  return `${voteBar(m)}<div class="tiles ${m.podium ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
+  return `${voteBar(m)}<div class="tiles ${m.podium || m.special === 'repechage' ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
 }
 
 function duelView(m) {
@@ -1378,7 +1380,7 @@ function duelView(m) {
     else if (L.picks.has(s.key)) cls += ' sel';
     return `
     <div class="${cls}" data-key="${h(s.key)}" ${res ? '' : 'data-pick="1"'} style="--img:url('${img(s.cover).replace(/'/g, '%27')}')">
-      ${m.special === 'revanche' ? `<div class="side-tag">${s.key === m.songs[1].key ? 'Repêché' : '2e de son podium'}</div>` : ''}
+      ${m.special === 'barrage' ? `<div class="side-tag">${s.key === m.songs[1].key ? 'Repêché' : '2e d\u2019un autre podium'}</div>` : ''}
       <div class="art"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
       <div class="t">${h(s.title)}</div>
       <div class="a">${h(s.artist)}</div>
@@ -1617,7 +1619,7 @@ function renderEnd() {
       <div class="end-actions">
         <button class="pill" id="share">Partager l'image</button>
         <button class="pill ghost" id="replay2" aria-label="Pause">❚❚ Pause</button>
-        ${isHost() ? '<button class="pill" id="replay">Rejouer</button><button class="pill ghost" id="again">Changer de jeu ou de pack</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
+        ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
       </div>
     </div>
   </section>

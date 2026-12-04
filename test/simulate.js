@@ -25,7 +25,7 @@ const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
 
   let matches = 0, ties = 0, jokers = 0, podiums = 0;
 const votesBy = {}, checked = new Set(), podiumOf = [];
-let audits = 0, errors = 0;
+let audits = 0, errors = 0, barrages = 0;
 const fail = (msg) => { errors++; console.log('ERREUR AUDIT :', msg); };
   const seenRounds = new Set();
   const t0 = Date.now();
@@ -36,7 +36,7 @@ const fail = (msg) => { errors++; console.log('ERREUR AUDIT :', msg); };
     if (s0.phase === 'end') {
       console.log('FIN ✔ champion:', s0.champion.title, '| scores:', s0.scores.map((x) => x.name + '=' + x.score).join(' '));
       console.log('tours:', [...seenRounds].join(' → '));
-      console.log(`audit : ${audits} résultats vérifiés, ${errors} erreur(s)`);
+      console.log(`audit : ${audits} résultats vérifiés, ${errors} erreur(s), barrages ${barrages}, plan ${(s0.plan || []).map((x) => x.label).join(' > ')}`);
       if (errors) process.exit(2);
       console.log(`matchs: ${matches}, égalités revotées: ${ties}, jokers: ${jokers}, podiums votés: ${podiums}, révélation: ${s0.reveal.length} sons, tableau: ${s0.bracket.map((r) => r.duels.length).join('/')}`);
       clients.forEach((c) => c.s.close());
@@ -63,11 +63,12 @@ const fail = (msg) => { errors++; console.log('ERREUR AUDIT :', msg); };
       for (const w of free) for (const l of M.losers) if ((M.tally[w] || 0) < (M.tally[l] || 0) - 1e-9) fail(`${w} qualifié avec moins de voix que ${l} éliminé`);
       if (M.podium) {
         if (M.order[0] !== M.winners[0] && (M.tally[M.order[0]] || 0) < (M.tally[M.winners[0]] || 0)) fail('ordre du podium incohérent');
-        podiumOf.push(M.winners.slice());
+        podiumOf.push(M.songs.map((x) => x.key));
       }
-      if (s0.round.stage === 'duel' && /Quarts/.test(s0.round.name)) {
+      if (s0.round.stage === 'duel' && /Quarts|Barrage/.test(s0.round.name)) {
+        if (/Barrage/.test(s0.round.name)) barrages++;
         const pair = M.songs.map((x) => x.key);
-        if (podiumOf.some((p) => pair.every((k) => p.includes(k)))) fail('quart de finale entre deux sons du même podium');
+        if (podiumOf.some((p) => pair.every((k) => p.includes(k)))) fail(s0.round.name + ' entre deux sons du même podium');
       }
       audits++;
     }
@@ -89,7 +90,7 @@ const fail = (msg) => { errors++; console.log('ERREUR AUDIT :', msg); };
         }
         const M = c.state.match;
         const saved = M.tiebreak ? [] : M.saved || [];
-        const need = M.podium ? (clients.length === 1 ? Math.min(M.slots, M.candidates.length) : Math.max(1, M.candidates.length - 1)) : M.tiebreak ? M.slots : M.keep - saved.length;
+        const need = M.podium ? Math.max(1, M.candidates.length - 1) : M.tiebreak ? M.slots : M.keep - saved.length;
         if (M.podium && c === clients[0]) podiums++;
         const picks = [...M.candidates].filter((k) => !saved.includes(k)).sort(() => Math.random() - 0.5).slice(0, need);
         const r = await call(c.s, 'vote', { matchId: m.id, picks });

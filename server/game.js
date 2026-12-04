@@ -56,6 +56,12 @@ function planFor(n) {
     const size = podium || round >= bigPoules ? 4 : 8, keep = size / 2;
     const label = podium ? 'Podium' : size === 4 ? 'Carrés' : 'Poules';
     plan.push({ stage: 'group', size, keep, label, podium, count: n, after: n / 2 });
+    if (podium) {
+      // Seconde chance : les 3es des podiums, on en sauve un. Il dispute en barrage la place d'un 2e
+      // d'un AUTRE podium (jamais un son qu'il a déjà affronté). Le gagnant va en quarts.
+      plan.push({ stage: 'group', size: 4, keep: 1, label: 'Repêchage', special: 'repechage', count: 4, after: 1 });
+      plan.push({ stage: 'duel', size: 2, keep: 1, label: 'Barrage', special: 'barrage', count: 2, after: 1 });
+    }
     n = n / 2;
     round++;
   }
@@ -68,7 +74,7 @@ function planFor(n) {
 
 // Podium : nombre de sons à classer (tous sauf le dernier, qui est implicite)
 // seul : on classe juste ses 2 qualifiés (1er, 2e) ; à plusieurs : 1er, 2e, 3e (les points départagent)
-const podiumNeed = (m, alone) => (alone ? Math.min(m.slots, m.candidates.length) : Math.max(1, m.candidates.length - 1));
+const podiumNeed = (m) => Math.max(1, m.candidates.length - 1);
 
 class Room {
   constructor(code, { solo = false } = {}, emit) {
@@ -104,6 +110,10 @@ class Room {
     this.champion = null;
     this.rounds = [];
     this.podiumPairs = []; // [1er, 2e] de chaque podium
+    this.thirds = []; // 3es des podiums : ils vont au repêchage
+    this.podiumPts = {};
+    this.quarterKeys = null;
+    this.barrage = null;
     this.roundWinners = [];
     this.notice = null;
     for (const p of this.players.values()) {
@@ -361,10 +371,14 @@ class Room {
       index: this.rounds.length,
       total: this.plan.length,
       title: this.rounds[this.rounds.length - 1].name,
-      text: step.podium
+      text: step.special === 'repechage'
+        ? 'Seconde chance ! Les 3es des podiums reviennent, cachés. Sauvez-en un seul : il disputera une place en quarts.'
+        : step.special === 'barrage'
+        ? 'Barrage : le son repêché défie un 2e d\u2019un autre podium (un son qu\u2019il n\u2019a jamais affronté). Le gagnant va en quarts.'
+        : step.podium
         ? (this.solo || this.activePlayers().length <= 1
-            ? `${this.matches.length} podiums de 4 sons, cachés : survole-les pour les découvrir. Choisis ton 1er puis ton 2e : en quarts, chaque 1er affronte le 2e d'un autre podium.`
-            : `${this.matches.length} podiums de 4 sons, cachés. Classez-les de 1 à 3 en secret : les 2 sons avec le plus de points passent. En quarts, chaque 1er affronte le 2e d'un autre podium.`)
+            ? `${this.matches.length} podiums de 4 sons, cachés : survole-les pour les découvrir. Classe-les de 1 à 3 : les 2 premiers passent, le 3e part au repêchage.`
+            : `${this.matches.length} podiums de 4 sons, cachés. Classez-les de 1 à 3 en secret : les 2 sons avec le plus de points passent, le 3e part au repêchage.`)
         : this.stage === 'group'
         ? `${this.matches.length} ${step.size === 4 ? 'carrés' : 'poules'} de ${step.size} sons : on en garde ${step.keep} à chaque fois. ${n} sons → ${(n / step.size) * step.keep} sons.`
         : (n === 2 ? 'Le dernier duel. Un seul son va gagner.' : `${this.matches.length} duels : un seul son passe à chaque fois.`),
@@ -397,7 +411,7 @@ class Room {
       revealEnds: 0,
       resultEnds: 0,
     };
-    if (this.match.podium) {
+    if (this.match.podium || this.step.special === 'repechage') {
       // Podium et repêchage : sons déjà connus, ils apparaissent d'un coup, on vote directement
       clearTimeout(this.timer);
       this.match.status = 'voting';
@@ -449,7 +463,7 @@ class Room {
     // un son qualifié par un joker n'a plus besoin de votes : il reste une place de moins à choisir
     if (m.podium) {
       // Podium : un classement ordonné (1er, 2e, 3e…), le dernier est implicite
-      const n = podiumNeed(m, this.solo || this.activePlayers().length <= 1);
+      const n = podiumNeed(m);
       if (uniq.length !== n) throw new Error(`Classe ${n} son${n > 1 ? 's' : ''}`);
     } else {
       const need = m.tiebreak ? m.slots : m.keep - m.saved.length;
@@ -511,7 +525,7 @@ class Room {
 
   // podium et duels : plus d'égalité à revoter, et votes cachés aux autres joueurs
   lateStage() {
-    return this.stage === 'duel' || !!(this.match && this.match.podium);
+    return this.stage === 'duel' || !!(this.match && (this.match.podium || this.match.special));
   }
 
   resolve() {
@@ -640,8 +654,10 @@ class Room {
     }
     if (m.podium) {
       // le 1er et le 2e du podium (ordre décidé par les votes) : le 1er affrontera un 2e d'un autre podium
-      const [first, second] = m.order;
+      const [first, second, third] = m.order;
       if (first && second) this.podiumPairs.push([first, second]);
+      if (third) this.thirds.push({ key: third, podium: this.podiumPairs.length - 1 });
+      for (const k of m.keys) this.podiumPts[k] = m.tally[k] || 0;
     }
     this.nextKeys.push(...m.winners);
     this.roundWinners.push([...m.winners]);
@@ -649,7 +665,37 @@ class Room {
     if (this.matchIndex < this.matches.length) return this.startMatch();
 
     const step = this.step;
-    if (step.podium && this.podiumPairs.length === 4) return this.startRound(this.seedQuarters());
+    if (step.podium && this.podiumPairs.length === 4) {
+      this.quarterKeys = this.seedQuarters();
+      const next = this.plan[this.rounds.length];
+      if (next && next.special === 'repechage' && this.thirds.length === 4) return this.startRound(shuffle(this.thirds.map((t) => t.key)));
+      this.plan = this.plan.filter((x) => !x.special);
+      return this.startRound(this.quarterKeys);
+    }
+    if (step.special === 'repechage') {
+      const R = this.nextKeys[0];
+      const X = (this.thirds.find((t) => t.key === R) || {}).podium;
+      const ownFirst = this.podiumPairs[X] && this.podiumPairs[X][0];
+      // adversaire : un 2e d'un autre podium, qui n'affronterait pas en quarts le 1er du podium du repêché
+      const options = this.podiumPairs.map((p, i) => ({ i, k: p[1] })).filter(({ i, k }) => {
+        if (i === X) return false;
+        const pos = this.quarterKeys.indexOf(k);
+        return this.quarterKeys[pos ^ 1] !== ownFirst;
+      });
+      // le 2e le plus fragile (le moins de points au podium), au hasard en cas d'égalité
+      const opp = shuffle(options).sort((a, b) => (this.podiumPts[a.k] || 0) - (this.podiumPts[b.k] || 0))[0];
+      if (!opp) { this.plan = this.plan.filter((x) => x.special !== 'barrage'); return this.startRound(this.quarterKeys); }
+      this.barrage = { saved: R, opp: opp.k };
+      return this.startRound([opp.k, R]);
+    }
+    if (step.special === 'barrage') {
+      const w = this.nextKeys[0];
+      if (this.barrage && w === this.barrage.saved) {
+        const i = this.quarterKeys.indexOf(this.barrage.opp);
+        if (i >= 0) this.quarterKeys[i] = w;
+      }
+      return this.startRound(this.quarterKeys);
+    }
     if (this.nextKeys.length === 1) return this.finish(this.nextKeys[0]);
     const keys = this.stage === 'group' ? this.spread() : this.nextKeys;
     this.startRound(keys);
