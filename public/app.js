@@ -132,13 +132,13 @@ const GENRES = [
   { label: 'Dance', id: 113, coverArtist: 'David Guetta', q: ['dance'], re: /dance/i },
   { label: 'Électro', id: 106, coverArtist: 'Daft Punk', q: ['electro', 'electronic'], re: /electr|french touch/i },
   { label: 'Chanson française', id: 52, coverArtist: 'Stromae', q: ['chanson française', 'variété française'], re: /chanson|variét|bleu blanc/i },
-  { label: 'Latino', id: 197, coverArtist: 'Bad Bunny', q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
+  { label: 'Latino', id: 197, foreignOk: true, coverArtist: 'Bad Bunny', q: ['latino', 'reggaeton'], re: /latin|reggaeton/i },
   { label: 'Soul & Funk', id: 169, coverArtist: 'Stevie Wonder', q: ['soul', 'funk'], re: /soul|funk/i },
   { label: 'Afro', id: 2, coverArtist: 'Burna Boy', q: ['afro'], re: /afro/i },
   { label: 'Reggae', id: 144, coverArtist: 'Bob Marley', q: ['reggae'], re: /reggae/i },
   { label: 'Rap FR old school', id: 'rapfrold', chart: false, coverArtist: 'IAM', q: ['rapstars années 1990', 'rapstars années 2000'], re: /rapstars\s*:\s*années (1990|2000)|old school/i,
     artists: ['IAM', 'Suprême NTM', 'MC Solaar', 'Booba', 'Rohff', 'Lunatic', 'Diam\'s', 'Oxmo Puccino', '113', 'Mafia K\'1 Fry', 'Psy 4 de la Rime', 'Sniper', 'Kery James', 'La Fouine', 'Sefyu', 'Sexion d\'Assaut', 'Assassin', 'Ärsenik', 'Fonky Family', 'Disiz', 'Akhenaton', 'Passi', 'Ministère A.M.E.R.', 'Tandem', 'Médine', 'Youssoupha', 'Soprano', 'Keny Arkana', 'Busta Flex', 'Doc Gynéco'] },
-  { label: 'K-pop', id: 'kpop', chart: false, coverArtist: 'BLACKPINK', q: ['k-pop'], re: /k-pop/i, not: /chill|workout|xmas|ost|ballad/i,
+  { label: 'K-pop', id: 'kpop', foreignOk: true, chart: false, coverArtist: 'BLACKPINK', q: ['k-pop'], re: /k-pop/i, not: /chill|workout|xmas|ost|ballad/i,
     artists: ['BTS', 'BLACKPINK', 'Stray Kids', 'TWICE', 'NewJeans', 'aespa', 'EXO', 'SEVENTEEN', 'ITZY', 'IVE', 'LE SSERAFIM', '(G)I-DLE', 'Jung Kook', 'PSY', 'BIGBANG', 'Red Velvet', 'ATEEZ', 'ENHYPEN', 'TOMORROW X TOGETHER', 'NCT 127', 'Jennie', 'LISA', 'ROSÉ', 'ILLIT', 'BABYMONSTER'] },
   { label: 'Métal', id: 464, coverArtist: 'Metallica', q: ['metal'], re: /metal/i },
   { label: 'Indé', id: 85, coverArtist: 'Tame Impala', q: ['indie', 'alternative'], re: /indie|indé|alternati/i },
@@ -161,6 +161,13 @@ function dailyArtist() {
   const day = Math.floor((Date.now() + 3600e3) / 864e5); // jour à Paris
   return DAILY_ARTISTS[day % DAILY_ARTISTS.length];
 }
+// Les recherches Deezer renvoient aussi des playlists d'autres pays (Japon, Corée, Allemagne…) :
+// on écarte ces playlists et les sons écrits dans un autre alphabet, sauf pour les styles où c'est voulu (K-pop…).
+const NON_LATIN = /[\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+const FOREIGN_PL = /deutsch|deutschland|español|espanol|en español|italian|italiano|portugu|brasil|brazil|japan|japon|japanese|korea|corée|coréen|türk|turk|polsk|polska|nederland|svensk|norsk|dansk|suomi|thai|indonesia|bahasa|hindi|bollywood|desi|arab|mandarin|c-?pop|j-?pop|chinese|chinois|vietnam|pinoy|filipino|malaysia|россия|русск/i;
+const latinOk = (t) => !NON_LATIN.test(t.title || '') && !NON_LATIN.test(t.artist || '');
+const keepTracks = (list, def) => (def && def.foreignOk ? list : list.filter(latinOk));
+
 const mapDz = (t, fallbackCover) => ({
   did: String(t.id),
   title: t.title_short || t.title,
@@ -222,7 +229,8 @@ const Presets = {
           const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(q) + '&limit=50');
           for (const pl of r.data || []) {
             const byDeezer = /deezer/i.test((pl.user && pl.user.name) || '');
-            if (byDeezer && pl.nb_tracks >= 30 && def.re.test(pl.title) && !(def.not && def.not.test(pl.title)) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
+            const foreign = !def.foreignOk && (FOREIGN_PL.test(pl.title) || NON_LATIN.test(pl.title));
+            if (byDeezer && !foreign && pl.nb_tracks >= 30 && def.re.test(pl.title) && !(def.not && def.not.test(pl.title)) && String(pl.id) !== String(skipId)) found.set(String(pl.id), pl.title);
           }
         } catch {}
       }
@@ -230,7 +238,8 @@ const Presets = {
     }
     // sans classement de base (ex. rap US), on pioche dans plus de playlists
     const picks = mix([...found.keys()]).slice(0, base.length ? 3 : 5);
-    const extra = await Promise.all(picks.map((pid) => Deezer.importList('playlist', pid).then((l) => l.tracks).catch(() => [])));
+    const extra = await Promise.all(picks.map((pid) => Deezer.importList('playlist', pid).then((l) => keepTracks(l.tracks, def)).catch(() => [])));
+    base = keepTracks(base, def);
     const seen = new Set();
     const out = [];
     for (const list of [base, ...extra]) {
@@ -264,7 +273,7 @@ const Presets = {
         const top = await Deezer.jsonp(`https://api.deezer.com/artist/${a.data[0].id}/top?limit=50`);
         return (top.data || []).filter((t) => t.preview).map((t) => mapDz(t));
       } catch { return []; }
-    }));
+    })).then((ls) => ls.map((l) => l.filter(latinOk)));
     const seen = new Set();
     const tracks = [];
     // on prend un peu de chaque source, puis on mélange tout
