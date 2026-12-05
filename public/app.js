@@ -803,6 +803,11 @@ function renderHome() {
         <span class="pill daily-go">Jouer ce thème</span>
       </span>
     </button>
+    <button class="random own-artist" id="ownArtist" type="button">
+      <span class="dice" aria-hidden="true">♫</span>
+      <span class="random-text"><b>Avec vos playlists ou vos artistes</b><span class="dim">Collez vos playlists Spotify ou Deezer, ou tapez vos artistes préférés dans le salon. Les 10 sons sont tirés de tout ça.</span></span>
+      <span class="pill ghost random-go">Choisir mes sons</span>
+    </button>
     <h2 class="h2 presets-title">Par décennie</h2>
     <div class="pcards">${DECADES.map((d) => `
       <button class="pcard" data-kind="decade" data-id="${d.id}"><span class="pimg"><img data-cover-key="decade-${d.id}" alt="" /></span><span class="plabel">${h(d.label)}</span></button>`).join('')}
@@ -863,7 +868,7 @@ function renderHome() {
     const n = getName();
     if (!n) return;
     L.focusArtist = true;
-    enter('create', { name: n });
+    enter('create', { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' });
   };
   const $name = document.getElementById('name');
   const getName = () => {

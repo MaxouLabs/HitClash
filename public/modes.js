@@ -3,7 +3,7 @@
 // Les briques communes (S, L, Player, Backdrop, call, h, img…) viennent de app.js.
 
 const MODES = {
-  tournoi: { label: 'Tournoi' },
+  tournoi: { label: 'Hitclash' },
   qui: { label: "C'est le son de qui ?" },
   aveugle: { label: "Classement à l'aveugle" },
 };
@@ -27,7 +27,6 @@ function howToPlaylists() {
       <li><b>Spotify :</b> ouvre ta playlist, appuie sur les trois points, puis Partager et Copier le lien. Colle-le ici. La playlist doit être publique.</li>
       <li><b>Deezer :</b> ouvre ta playlist, Partager, puis Copier le lien.</li>
       <li><b>Tes sons les plus écoutés :</b> une appli comme Stats for Spotify peut créer une playlist de ton top. Colle ensuite son lien ici.</li>
-      <li><b>Pas de playlist ?</b> Tape simplement tes artistes préférés juste au-dessus.</li>
     </ol>
   </details>`;
 }
