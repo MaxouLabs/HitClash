@@ -444,16 +444,52 @@ const Player = {
     return a._pending;
   },
   preload(keys) { keys.forEach((k) => this.get(k)); },
+  // Téléphones : les navigateurs mobiles (iPhone surtout) n'acceptent de jouer un son qu'après un toucher.
+  // On « déverrouille » un seul lecteur au premier toucher, puis on joue tous les sons avec lui.
+  main: null,
+  mainUnlocked: false,
+  touch: !matchMedia('(hover: hover)').matches,
+  getMain() {
+    if (!this.main) {
+      this.main = new Audio();
+      this.main.preload = 'auto';
+      this.main.setAttribute('playsinline', '');
+      this.main.addEventListener('error', () => {
+        if (this.cur === this.main && this.onEnd) { const cb = this.onEnd; this.stop(); setTimeout(cb, 600); }
+      });
+    }
+    return this.main;
+  },
+  unlockMain() {
+    if (this.mainUnlocked) return;
+    const m = this.getMain();
+    if (m.src && !m.paused) { this.mainUnlocked = true; return; }
+    const prevSrc = m.src;
+    m.muted = true;
+    if (!prevSrc) m.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+    const p = m.play();
+    const done = () => { m.muted = false; if (!prevSrc && this.cur !== m) m.pause(); };
+    if (p && p.then) p.then(() => { this.mainUnlocked = true; done(); }).catch(done); else done();
+  },
   play(k, ms, onEnd, start) {
+    // même son déjà en cours (ex. le maître du jeu a déjà lancé le suivant en touchant l'écran) : on ne le relance pas
+    if (this.curKey === k && this.cur && !this.cur.paused) {
+      clearTimeout(this.timer);
+      this.onEnd = onEnd || null;
+      if (ms) this.timer = setTimeout(() => { const cb = this.onEnd; this.stop(); cb && cb(); }, ms);
+      return;
+    }
     this.stop();
-    const a = this.get(k);
+    const src = this.get(k);
+    const a = this.touch ? this.getMain() : src;
     this.cur = a;
     this.curKey = k;
     this.onEnd = onEnd || null;
     a.volume = volume;
     const from = start == null ? extractStart() : start;
-    this.ensureSrc(k, a).then(() => {
+    this.ensureSrc(k, src).then(() => {
       if (this.curKey !== k) return;
+      if (a !== src && a.src !== src.src) a.src = src.src;
       // on se place sur le passage de la manche (un extrait fait ~30 s)
       const seek = () => {
         try {
@@ -1107,8 +1143,19 @@ function bestSize(n) { let s = 16; while (s * 2 <= n) s *= 2; return s; }
 // Débloque l'audio du navigateur grâce au clic (politique d'autoplay)
 function unlockAudio() {
   try { const a = new Audio(); a.muted = true; a.play().catch(() => {}); } catch {}
+  try { Player.unlockMain(); } catch {}
 }
 document.addEventListener('click', unlockAudio, { once: true });
+// téléphones : chaque toucher garde le lecteur déverrouillé
+document.addEventListener('touchend', () => { try { Player.unlockMain(); } catch {} }, { passive: true });
+
+// Défilement : un toucher N'IMPORTE OÙ sur l'écran passe au son suivant (pas seulement sur la pochette)
+document.addEventListener('pointerdown', (e) => {
+  if (L.stage !== 'reel' || !S || S.phase !== 'playing' || !S.match || S.match.status !== 'reveal') return;
+  if (e.target.closest('button, a, input, header, .vol, #toVote')) return;
+  e.preventDefault();
+  nextReel();
+});
 
 // ---------- Préparation ----------
 function renderPrep() {
@@ -1419,10 +1466,7 @@ document.addEventListener('mousemove', () => { L.mouseMoved = true; }, { passive
 
 function bindGame(m) {
   if (L.stage === 'reel') {
-    document.getElementById('spot').onclick = (e) => {
-      if (e.target.closest('#toVote')) return;
-      nextReel();
-    };
+    // le passage au son suivant se fait au toucher n'importe où (voir « pointerdown » plus haut)
     const tv = document.getElementById('toVote');
     if (tv) tv.onclick = goVote;
     return;
@@ -1587,7 +1631,15 @@ function unmask(el) {
 
 // Défilement : seul le maître du jeu fait avancer, pour que tout le monde réagisse en même temps
 function nextReel() {
-  if (L.stage !== 'reel' || !isHost()) return;
+  if (L.stage !== 'reel') return;
+  if (!isHost()) { if (!L.hostHintShown) { L.hostHintShown = true; toast("C'est le maître du jeu qui fait défiler les sons"); } return; }
+  const now = Date.now();
+  if (now - (L.lastSkip || 0) < 250) return; // double toucher involontaire
+  L.lastSkip = now;
+  // on lance le son suivant tout de suite, sans attendre la réponse du serveur
+  const m = S.match;
+  const next = m && m.songs[L.reelIdx + 1];
+  if (next) Player.play(next.key, 5000);
   call('reveal', { action: 'next' });
 }
 function goVote() {

@@ -626,3 +626,4 @@ img { -webkit-user-drag: none; user-drag: none; }
 .pack-quick { display: flex; gap: 12px; flex-wrap: wrap; }
 .pack-sheet .pcards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .pack-sheet .pcards { align-items: start; }
+html, body { touch-action: manipulation; }
