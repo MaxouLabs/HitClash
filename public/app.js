@@ -1,4 +1,4 @@
-/* Hitclash — client */
+/* HitVersus — client */
 'use strict';
 
 const socket = io({ transports: ['websocket', 'polling'] });
@@ -1695,7 +1695,7 @@ function renderEnd() {
   <section class="end-global">
     <hr />
     <h2 class="h2">Classement des joueurs</h2>
-    <p class="help">Bientôt : le classement moyen de tous les joueurs de Hitclash, pour comparer avec le tien.</p>
+    <p class="help">Bientôt : le classement moyen de tous les joueurs de HitVersus, pour comparer avec le tien.</p>
   </section>`;
   document.getElementById('share').onclick = shareImage;
   // la musique du vainqueur se lance toute seule, avec un bouton pause
@@ -1824,7 +1824,7 @@ async function shareImage() {
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
     ctx.font = `900 34px ${FONT}`;
-    ctx.fillText('hitclash', X, 92);
+    ctx.fillText('hitversus', X, 92);
     ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.6)';
     ctx.font = `600 24px ${FONT}`;
     ctx.fillText(`${S.stats.poolSize} sons en compétition`, W - X, 90);
@@ -1894,16 +1894,16 @@ async function shareImage() {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255,255,255,.45)';
     ctx.font = `500 22px ${FONT}`;
-    ctx.fillText('hitclash.onrender.com', W / 2, H - 30);
+    ctx.fillText('hitversus.com', W / 2, H - 30);
 
     const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
-    const file = new File([blob], 'hitclash-vainqueur.png', { type: 'image/png' });
+    const file = new File([blob], 'hitversus-vainqueur.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(hover: none)').matches) {
-      await navigator.share({ files: [file], title: 'Hitclash', text: `${subj.title} : notre n°1, ${c.title}` }).catch(() => {});
+      await navigator.share({ files: [file], title: 'HitVersus', text: `${subj.title} : notre n°1, ${c.title}` }).catch(() => {});
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'hitclash-vainqueur.png';
+      a.download = 'hitversus-vainqueur.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       toast('Image téléchargée');

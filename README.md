@@ -1,4 +1,4 @@
-# Hitclash — le tournoi de vos playlists
+# HitVersus — le tournoi de vos playlists
 
 Chaque joueur colle sa playlist Spotify ou Deezer. Tous les sons sont mélangés, ils défilent par 8 (5 s chacun), on en garde 4, puis ça finit en duels jusqu'au son vainqueur.
 

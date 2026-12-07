@@ -1,4 +1,4 @@
-// Hitclash — serveur (Express + Socket.IO)
+// HitVersus — serveur (Express + Socket.IO)
 'use strict';
 
 const path = require('path');
@@ -384,5 +384,5 @@ setInterval(() => {
 }, 60 * 1000);
 
 server.listen(PORT, process.env.HOST || undefined, () => {
-  console.log(`Hitclash prêt sur http://localhost:${PORT}${DEMO ? '  (mode démo actif)' : ''}`);
+  console.log(`HitVersus prêt sur http://localhost:${PORT}${DEMO ? '  (mode démo actif)' : ''}`);
 });

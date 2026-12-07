@@ -3,7 +3,7 @@
 // Les briques communes (S, L, Player, Backdrop, call, h, img…) viennent de app.js.
 
 const MODES = {
-  tournoi: { label: 'Hitclash' },
+  tournoi: { label: 'HitVersus' },
   qui: { label: "C'est le son de qui ?" },
   aveugle: { label: "Classement à l'aveugle" },
 };

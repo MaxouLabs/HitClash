@@ -1,5 +1,5 @@
 'use strict';
-// Les autres jeux de Hitclash. Ils réutilisent le salon du tournoi (joueurs, playlists, extraits audio)
+// Les autres jeux de HitVersus. Ils réutilisent le salon du tournoi (joueurs, playlists, extraits audio)
 // et ne remplacent que la partie « jeu ».
 const { Room, audioRegistry, shuffle, sleep, trackKey, F } = require('./game');
 

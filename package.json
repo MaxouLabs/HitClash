@@ -1,5 +1,5 @@
 {
-  "name": "hitclash",
+  "name": "hitversus",
   "version": "0.1.0",
   "description": "Le tournoi de vos playlists",
   "main": "server/index.js",
