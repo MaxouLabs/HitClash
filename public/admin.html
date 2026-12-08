@@ -101,6 +101,10 @@
         <div><h2>Joueurs par partie (30 jours)</h2><div class="scroll"><table id="players"></table></div></div>
       </div>
 
+      <h2>Les sons, toutes parties confondues</h2>
+      <p class="legend" id="songsInfo"></p>
+      <div class="scroll"><table id="songs"></table></div>
+
       <h2>Dernières parties</h2>
       <div class="scroll"><table id="recent"></table></div>
 
@@ -181,6 +185,11 @@ function render() {
   table('winners', [['Son'], ['Artiste'], ['Victoires', 'num']], (d.gagnants || []).map((r) => [h(r.winner), h(r.artiste), fmt(r.n)]), 'Pas encore de tournoi terminé.');
   table('modes', [['Jeu'], ['Parties', 'num']], (d.modes || []).map((r) => [h(MODE[r.mode] || r.mode), fmt(r.n)]), 'Pas encore de parties.');
   table('players', [['Joueurs'], ['Parties', 'num']], (d.joueurs || []).map((r) => [r.players === 1 ? '1 (seul)' : r.players, fmt(r.n)]), 'Pas encore de parties.');
+
+  $('songsInfo').textContent = `${fmt(d.sonsTotal)} sons différents joués, ${fmt(d.votesTotal)} votes enregistrés. « Qualifié » : part des manches où le son est passé ; « Choisi » : part des votants qui l'ont choisi.`;
+  table('songs', [['Son'], ['Artiste'], ['Tournois gagnés', 'num'], ['Manches', 'num'], ['Qualifié', 'num'], ['Choisi', 'num'], ['Duels gagnés', 'num']],
+    (d.sons || []).map((r) => [h(r.title), h(r.artist), fmt(r.titles), fmt(r.matches), r.taux + ' %', r.voters ? r.choix + ' %' : '—', r.duels ? `${r.duel_wins}/${r.duels}` : '—']),
+    'Pas encore de votes enregistrés.');
 
   table('recent', [['Début'], ['Jeu'], ['Joueurs', 'num'], ['Sons', 'num'], ['Pack / sources'], ['Résultat']],
     (d.dernieres || []).map((r) => [when(r.started), h(MODE[r.mode] || r.mode), r.players + (r.solo ? ' (solo)' : ''), r.songs ?? '—',
