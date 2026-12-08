@@ -57,6 +57,13 @@ function mount(app, { rooms, stats }) {
     res.json({ ok: true });
   });
 
+  // classement moyen des sons d'une catégorie (un pack, ou des playlists)
+  app.get('/api/admin/sons', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!isAdmin(req)) return notFound(res);
+    res.json(stats.songsOf(String(req.query.cat || '').slice(0, 200)) || { sons: [] });
+  });
+
   app.get('/api/admin/stats', (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!isAdmin(req)) return notFound(res);

@@ -181,7 +181,10 @@ const secrets = new Map(); // pid -> secret
 
 io.on('connection', (socket) => {
   const xff = String(socket.handshake.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  stats.visit(xff || socket.handshake.address);
+  const vid = typeof (socket.handshake.auth || {}).vid === 'string' ? socket.handshake.auth.vid.slice(0, 32) : null;
+  stats.visit(xff || socket.handshake.address, vid);
+  // relie le joueur à son visiteur (pseudos et parties dans l'admin)
+  const tagPlayer = (r, pid, name) => { const p = r.players.get(pid); if (p && vid) p.vid = vid; stats.visitorName(vid, name); };
   const room = () => rooms.get(socket.data.code);
   const safe = (fn) => async (data, ack) => {
     let acked = false;
@@ -210,6 +213,7 @@ io.on('connection', (socket) => {
     const secret = crypto.randomBytes(12).toString('hex');
     secrets.set(pid, secret);
     r.addPlayer(pid, name);
+    tagPlayer(r, pid, name);
     attach(socket, r, pid);
     ack && ack({ ok: true, code, pid, secret });
     broadcast(r);
@@ -221,6 +225,7 @@ io.on('connection', (socket) => {
     const pid = crypto.randomUUID();
     const secret = crypto.randomBytes(12).toString('hex');
     r.addPlayer(pid, name);
+    tagPlayer(r, pid, name);
     secrets.set(pid, secret);
     attach(socket, r, pid);
     ack && ack({ ok: true, code: r.code, pid, secret });

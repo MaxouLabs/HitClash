@@ -1,7 +1,20 @@
 /* HitVersus — client */
 'use strict';
 
-const socket = io({ transports: ['websocket', 'polling'] });
+// identifiant anonyme tiré au hasard, gardé dans ce navigateur : sert seulement à compter les visiteurs uniques
+const VID = (() => {
+  try {
+    let v = localStorage.getItem('sc-vid');
+    if (!/^[a-f0-9]{16,32}$/.test(v || '')) {
+      const b = new Uint8Array(12);
+      crypto.getRandomValues(b);
+      v = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('sc-vid', v);
+    }
+    return v;
+  } catch { return null; }
+})();
+const socket = io({ transports: ['websocket', 'polling'], auth: VID ? { vid: VID } : {} });
 const $app = document.getElementById('app');
 const REEL_MS = 5000; // durée d'écoute de chaque son pendant le défilement
 const PH =
@@ -842,10 +855,8 @@ function renderHome() {
     <form class="home-form" id="homeForm" autocomplete="off">
       <input class="field" id="name" maxlength="16" placeholder="Ton pseudo" value="${h(name)}" aria-label="Ton pseudo" />
       <div class="row">
-        ${packHome
-          ? `<button class="pill huge" id="create" type="submit">Thème du jour : ${h(theme.label)}</button>`
-          : `<button class="pill huge" id="create" type="submit">Créer un salon</button>
-             ${L.homeMode === 'tournoi' ? '<button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>' : ''}`}
+        <button class="pill huge" id="create" type="submit">Créer un salon</button>
+        ${L.homeMode !== 'qui' ? '<button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>' : ''}
       </div>
       <p class="or">Un pote t'a donné un code ?</p>
       <div class="join">
@@ -969,13 +980,12 @@ function renderHome() {
   document.getElementById('homeForm').onsubmit = (e) => {
     e.preventDefault();
     if (document.getElementById('code').value.trim().length === 4) return join();
-    if (packHome) return startPreset(theme.kind, String(theme.id));
     if (L.homeMode === 'tournoi' && L.homePack) { const pk = L.homePack; L.homePack = null; return startPreset(pk.kind, String(pk.id)); }
     const n = getName();
     if (n) enter('create', { name: n, mode: L.homeMode });
   };
   const soloBtn = document.getElementById('solo');
-  if (soloBtn) soloBtn.onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true }); };
+  if (soloBtn) soloBtn.onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true, mode: L.homeMode }); };
   document.getElementById('join').onclick = join;
   if (L.homeMode === 'tournoi' && L.homePack) document.getElementById('create').textContent = 'Tournoi ' + L.homePack.label;
   if (urlRoom) document.getElementById('create').textContent = 'Rejoindre le salon ' + urlRoom.toUpperCase();
@@ -1008,7 +1018,7 @@ function renderLobby() {
   <section class="lobby">
     <div>
       ${S.solo
-        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">Ajoute une ou plusieurs playlists, puis lance le tournoi.</p>`
+        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">${mode === 'tournoi' ? 'Ajoute une ou plusieurs playlists, puis lance le tournoi.' : 'Choisis un pack tout prêt, ou ajoute tes playlists et tes artistes, puis lance la partie.'}</p>`
         : `<p class="dim">Code du salon</p>
            <div class="lobby-code">${h(S.code)}</div>
            <button class="textbtn" id="copy">Copier le lien d'invitation</button>`}
@@ -1031,14 +1041,21 @@ function renderLobby() {
           <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
           ${S.preset ? '<button class="textbtn" id="clearPack">Mettre nos propres playlists</button>' : ''}
         </div>` : ''}
-      </div>` : !S.solo ? `<p class="dim game-label">${h(MODES[mode].label)}</p>` : ''}
+      </div>` : !S.solo ? `<p class="dim game-label">${h(MODES[mode].label)}</p>` : `
+      <div class="panel-block game-switch">
+        <p class="dim game-label">${h(MODES[mode].label)}</p>
+        <div class="pack-actions">
+          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
+          ${S.preset ? '<button class="textbtn" id="clearPack">Mettre mes propres playlists</button>' : ''}
+        </div>
+      </div>`}
       ${S.preset ? `
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
         <div>
           <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : mode === 'seconde' ? '1 seconde' : 'Tournoi tout prêt'}</p>
           <h2 class="big">${h(S.preset.name.replace('Bracket du jour : ', ''))}</h2>
-          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. Chacun fait son classement, puis on compare.` : mode === 'seconde' ? `${S.secCount || 10} sons tirés parmi ${total}, à trouver en 1 seconde.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`} Invite tes potes avec le code, ou lance tout seul.</p>
+          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. ${S.solo ? 'Classe-les de 1 à 10.' : 'Chacun fait son classement, puis on compare.'}` : mode === 'seconde' ? `${S.secCount || 10} sons tirés parmi ${total}, à trouver en 1 seconde.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`}${S.solo ? '' : ' Invite tes potes avec le code, ou lance tout seul.'}</p>
         </div>
       </div>` : `
       <div class="panel-block">
