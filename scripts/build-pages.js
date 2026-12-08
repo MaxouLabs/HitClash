@@ -202,6 +202,36 @@ const PACKS = [
     intro: "BTS, BLACKPINK, Stray Kids, TWICE, NewJeans, aespa, SEVENTEEN… Les groupes de K-pop s'affrontent dans un tournoi. Quel titre va remporter vos votes ?" },
   { label: 'Électro', h1: 'Le meilleur son électro',
     intro: "French touch, house et électro réunis dans un tournoi. Quel morceau mérite de faire vibrer la piste jusqu'au bout ?" },
+  { label: 'Le top du moment', h1: 'Le meilleur hit du moment',
+    intro: "Les titres les plus écoutés en ce moment s'affrontent dans un tournoi. Le classement change chaque semaine : relance une partie pour voir si ton favori tient toujours." },
+  { label: 'Années 70', h1: 'La meilleure chanson des années 70',
+    intro: "Disco, rock, soul et grands classiques de la chanson : les tubes des années 70 reviennent pour un tournoi. Lequel traverse encore le mieux les générations ?" },
+  { label: 'Années 2020', h1: 'Le meilleur son des années 2020',
+    intro: "Les hits de la décennie en cours, des titres qui ont tourné partout aux sons devenus viraux. Un tournoi pour désigner le morceau qui marque vraiment les années 2020." },
+  { label: 'R&B', h1: 'Le meilleur son R&B',
+    intro: "Ballades, grooves et voix qui font frissonner : le R&B, de SZA aux grands classiques, s'affronte dans un tournoi. Quel titre mérite la couronne ?" },
+  { label: 'Latino', h1: 'Le meilleur son latino',
+    intro: "Reggaeton, latin pop et tubes de l'été, de Bad Bunny aux classiques qui font danser : les sons latinos s'affrontent dans un tournoi." },
+  { label: 'Afro', h1: 'Le meilleur son afro',
+    intro: "Afrobeats, amapiano et afro-pop, de Burna Boy aux nouveaux noms qui explosent : un tournoi pour trouver le son afro qui met tout le monde d'accord." },
+  { label: 'Reggae', h1: 'Le meilleur son reggae',
+    intro: "De Bob Marley aux classiques qui ont traversé les décennies, les sons reggae s'affrontent dans un tournoi. Lequel garde la meilleure vibe jusqu'à la finale ?" },
+  { label: 'Métal', h1: 'Le meilleur son de métal',
+    intro: "Riffs lourds, solos et refrains à hurler en chœur, de Metallica aux grands noms du genre : le métal dans un tournoi, sans pitié." },
+  { label: 'Dance', h1: 'Le meilleur son dance',
+    intro: "Les tubes dance qui font lever les bras en soirée, de David Guetta aux hymnes des clubs. Quel morceau mérite de faire danser tout le monde jusqu'à la finale ?" },
+  { label: 'Soul & Funk', h1: 'Le meilleur son soul et funk',
+    intro: "Lignes de basse, cuivres et voix légendaires, de Stevie Wonder aux pépites funk : la soul et le funk s'affrontent dans un tournoi plein de groove." },
+  { label: 'Jazz', h1: 'Le meilleur morceau de jazz',
+    intro: "De Louis Armstrong aux standards éternels, les morceaux de jazz s'affrontent dans un tournoi. Un jeu parfait pour (re)découvrir les classiques en jouant." },
+  { label: 'Indé', h1: 'Le meilleur son indé',
+    intro: "Rock indé, pop alternative et pépites qu'on se partage entre connaisseurs, de Tame Impala aux nouveaux talents : un tournoi pour les oreilles curieuses." },
+  { label: 'Folk', h1: 'Le meilleur son folk',
+    intro: "Guitares acoustiques, voix posées et histoires qui touchent, de Hozier aux classiques du genre : les sons folk s'affrontent dans un tournoi tout en douceur." },
+  { label: 'Blues', h1: 'Le meilleur morceau de blues',
+    intro: "De B.B. King aux grands noms du blues, les morceaux qui ont inspiré le rock et la soul s'affrontent dans un tournoi. Lequel a le plus d'âme ?" },
+  { label: 'Country', h1: 'Le meilleur son country',
+    intro: "De Johnny Cash aux tubes country d'aujourd'hui, guitares et grands espaces s'affrontent dans un tournoi. Quel morceau mérite le titre ?" },
 ];
 const packSlug = (label) => label.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -313,25 +343,92 @@ function page(p) {
     <nav class="crumbs" aria-label="Fil d'Ariane"><a href="/">HitVersus</a> / <span>${esc(p.nav)}</span></nav>
     <h1>${esc(p.h1)}</h1>
     <p class="lede">${esc(p.lede)}</p>
-    <p><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>
+    ${p.cta ? `<p><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>` : ''}
     ${p.body.trim()}
     ${faqHtml(p.faq)}
-    <p class="again"><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>
+    ${p.cta ? `<p class="again"><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>` : ''}
   </main>
   <footer class="foot">
     <nav aria-label="Les jeux">${nav(p.slug)}</nav>
     <p>HitVersus, des jeux musicaux gratuits à jouer entre amis. Les extraits viennent de Deezer et Spotify.</p>
+    <p class="legal"><a href="/mentions-legales">Mentions légales</a> · <a href="/confidentialite">Confidentialité</a></p>
   </footer>
 </body>
 </html>
 `;
 }
 
-const ALL = [HUB, ...PAGES, ...PACKS];
+// ---------------------------------------------------------------------------
+// Pages légales (sans nom : éditeur non professionnel, art. 1-1 II de la LCEN)
+// ---------------------------------------------------------------------------
+const UPDATED = '8 décembre 2026';
+const LEGAL = [
+  {
+    slug: 'mentions-legales',
+    nav: 'Mentions légales',
+    title: 'Mentions légales · HitVersus',
+    desc: 'Mentions légales du site HitVersus : éditeur, hébergeur, contact et propriété des contenus.',
+    h1: 'Mentions légales',
+    lede: `Dernière mise à jour : ${UPDATED}.`,
+    body: `
+<h2>Éditeur</h2>
+<p>Le site HitVersus (hitversus.com) est édité à titre non professionnel par un particulier. Conformément à l'article 1-1, II de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique, son identité n'est pas publiée ici : elle a été communiquée à l'hébergeur ci-dessous.</p>
+<p>Contact : <a href="mailto:contact@hitversus.com">contact@hitversus.com</a></p>
+
+<h2>Hébergeur</h2>
+<p>OVH SAS, 2 rue Kellermann, 59100 Roubaix, France. Téléphone : 1007. Les serveurs du site sont situés dans l'Union européenne (Allemagne).</p>
+
+<h2>Contenus musicaux</h2>
+<p>Les extraits audio, pochettes et informations sur les morceaux sont fournis par Deezer et Spotify et restent la propriété de leurs ayants droit. HitVersus ne stocke aucun fichier audio : les extraits sont lus directement depuis les serveurs de ces services. Les noms d'artistes, de titres et les marques cités appartiennent à leurs titulaires respectifs.</p>
+
+<h2>Signaler un contenu</h2>
+<p>Pour signaler un contenu ou exercer un droit, écris à <a href="mailto:contact@hitversus.com">contact@hitversus.com</a>. Les pseudos choisis par les joueurs ne sont visibles que des autres joueurs du même salon, le temps de la partie.</p>
+
+<h2>Données personnelles</h2>
+<p>Voir la <a href="/confidentialite">politique de confidentialité</a>.</p>`,
+  },
+  {
+    slug: 'confidentialite',
+    nav: 'Confidentialité',
+    title: 'Politique de confidentialité · HitVersus',
+    desc: "Quelles données HitVersus utilise : pas de compte, pas de publicité, pas de cookie de suivi, statistiques anonymes.",
+    h1: 'Confidentialité',
+    lede: `HitVersus se joue sans compte, sans publicité et sans cookie de suivi. Dernière mise à jour : ${UPDATED}.`,
+    body: `
+<h2>En bref</h2>
+<ul class="list">
+  <li>Pas d'inscription, pas d'adresse e-mail demandée.</li>
+  <li>Pas de publicité, pas d'outil de suivi (ni Google Analytics, ni pixel publicitaire), donc pas de bandeau de cookies.</li>
+  <li>Les statistiques de fréquentation sont anonymes : ton adresse IP n'est jamais enregistrée.</li>
+</ul>
+
+<h2>Ce qui est utilisé pendant une partie</h2>
+<p><b>Ton pseudo</b> est affiché aux autres joueurs du salon. Il reste dans la mémoire du serveur le temps de la partie et n'est pas enregistré dans notre base de données.</p>
+<p><b>Les playlists et artistes</b> que tu ajoutes servent à constituer la partie. Seules leurs informations publiques (titres, artistes, pochettes, extraits) sont récupérées auprès de Deezer ou Spotify.</p>
+
+<h2>Statistiques anonymes</h2>
+<p>Pour améliorer le jeu, nous enregistrons des informations sur les parties, sans pseudo ni identifiant : jeu choisi, nombre de joueurs, pack utilisé, durée, et le classement final des sons (par exemple pour savoir quels sons gagnent le plus souvent).</p>
+<p>Pour compter les visiteurs uniques, une empreinte est calculée à partir de l'adresse IP et d'une valeur aléatoire qui change chaque jour. Cette empreinte ne permet pas de retrouver l'adresse IP, qui n'est pas conservée.</p>
+
+<h2>Stockage dans ton navigateur</h2>
+<p>Le site garde dans ton navigateur (stockage local) ton dernier pseudo, ton réglage de volume, le dernier jeu choisi, les informations pour te reconnecter à ton salon si la page se recharge, et les pochettes du jour. Ces informations restent sur ton appareil et sont nécessaires au fonctionnement du jeu.</p>
+
+<h2>Services tiers</h2>
+<p>Les extraits audio et les pochettes sont chargés depuis les serveurs de Deezer et Spotify, et certaines recherches (packs, artistes) sont envoyées directement à Deezer par ton navigateur. Ces services reçoivent donc ton adresse IP, comme pour toute ressource chargée depuis leur site, selon leurs propres règles de confidentialité.</p>
+
+<h2>Hébergement et durée de conservation</h2>
+<p>Le site est hébergé par OVH, dans l'Union européenne (Allemagne). Les statistiques anonymes sont conservées tant que le site existe. Les salons et pseudos disparaissent de la mémoire du serveur à la fin de la partie ou après quelques minutes d'inactivité.</p>
+
+<h2>Tes droits</h2>
+<p>Conformément au RGPD, tu peux demander l'accès, la rectification ou la suppression de données te concernant en écrivant à <a href="mailto:contact@hitversus.com">contact@hitversus.com</a>. Comme nous ne conservons ni nom, ni pseudo, ni adresse IP, il est en général impossible de rattacher une donnée à une personne. Tu peux aussi adresser une réclamation à la CNIL (cnil.fr).</p>`,
+  },
+];
+
+const ALL = [HUB, ...PAGES, ...PACKS, ...LEGAL];
 for (const p of ALL) fs.writeFileSync(path.join(OUT, p.slug + '.html'), page(p));
 
 // Sitemap
-const urls = ['', ...ALL.map((p) => p.slug)];
+const urls = ['', ...[HUB, ...PAGES, ...PACKS].map((p) => p.slug)];
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}

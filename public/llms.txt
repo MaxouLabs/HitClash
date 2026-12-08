@@ -28,6 +28,21 @@
 - [Tournoi Rock](https://hitversus.com/tournoi-rock): Le meilleur son de rock
 - [Tournoi K-pop](https://hitversus.com/tournoi-k-pop): Le meilleur son de K-pop
 - [Tournoi Électro](https://hitversus.com/tournoi-electro): Le meilleur son électro
+- [Tournoi Le top du moment](https://hitversus.com/tournoi-le-top-du-moment): Le meilleur hit du moment
+- [Tournoi Années 70](https://hitversus.com/tournoi-annees-70): La meilleure chanson des années 70
+- [Tournoi Années 2020](https://hitversus.com/tournoi-annees-2020): Le meilleur son des années 2020
+- [Tournoi R&B](https://hitversus.com/tournoi-r-et-b): Le meilleur son R&B
+- [Tournoi Latino](https://hitversus.com/tournoi-latino): Le meilleur son latino
+- [Tournoi Afro](https://hitversus.com/tournoi-afro): Le meilleur son afro
+- [Tournoi Reggae](https://hitversus.com/tournoi-reggae): Le meilleur son reggae
+- [Tournoi Métal](https://hitversus.com/tournoi-metal): Le meilleur son de métal
+- [Tournoi Dance](https://hitversus.com/tournoi-dance): Le meilleur son dance
+- [Tournoi Soul & Funk](https://hitversus.com/tournoi-soul-et-funk): Le meilleur son soul et funk
+- [Tournoi Jazz](https://hitversus.com/tournoi-jazz): Le meilleur morceau de jazz
+- [Tournoi Indé](https://hitversus.com/tournoi-inde): Le meilleur son indé
+- [Tournoi Folk](https://hitversus.com/tournoi-folk): Le meilleur son folk
+- [Tournoi Blues](https://hitversus.com/tournoi-blues): Le meilleur morceau de blues
+- [Tournoi Country](https://hitversus.com/tournoi-country): Le meilleur son country
 
 ## Aide
 

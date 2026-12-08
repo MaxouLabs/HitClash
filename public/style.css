@@ -708,3 +708,5 @@ main:has(.end-actions) { padding-bottom: 150px; }
   .start-zone { gap: 8px 14px; }
   .start-zone .pill.huge { width: 100%; }
 }
+
+.site-foot .legal { margin: 14px 0 0; font-size: 13px; }

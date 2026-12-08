@@ -34,7 +34,20 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
 }));
 
 // ---------- Audio : redirige vers un extrait toujours valide ----------
+// Les liens d'extraits Deezer expirent (paramètre « exp » dans l'adresse). On ne redemande un lien à Deezer
+// que s'il est expiré ou presque, et jamais plus de 40 fois toutes les 5 secondes (limite Deezer : 50),
+// pour tenir des centaines de parties en même temps.
 const freshCache = new Map(); // did -> {url, until}
+const expiresAt = (url) => { const m = /exp=(\d{9,11})/.exec(url || ''); return m ? Number(m[1]) * 1000 : 0; };
+const stillValid = (url) => { const e = expiresAt(url); return e === 0 ? null : e > Date.now() + 90 * 1000; };
+const deezerBudget = { start: 0, n: 0 };
+function deezerAllowed() {
+  const now = Date.now();
+  if (now - deezerBudget.start > 5000) { deezerBudget.start = now; deezerBudget.n = 0; }
+  return ++deezerBudget.n <= 40;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of freshCache) if (v.until < now) freshCache.delete(k); }, 10 * 60 * 1000).unref();
+
 app.get('/api/audio/:key', async (req, res) => {
   const info = audioRegistry.get(req.params.key);
   if (!info) return res.status(404).end();
@@ -42,10 +55,15 @@ app.get('/api/audio/:key', async (req, res) => {
     if (info.did && info.source !== 'demo') {
       const c = freshCache.get(info.did);
       if (c && c.until > Date.now()) return res.redirect(302, c.url);
-      const url = await deezerFreshPreview(info.did);
-      if (url) {
-        freshCache.set(info.did, { url, until: Date.now() + 8 * 60 * 1000 });
-        return res.redirect(302, url);
+      // lien d'origine encore valable (ou sans date d'expiration) : pas besoin de Deezer
+      if (info.preview && stillValid(info.preview) !== false) return res.redirect(302, info.preview);
+      if (deezerAllowed()) {
+        const url = await deezerFreshPreview(info.did);
+        if (url) {
+          const e = expiresAt(url);
+          freshCache.set(info.did, { url, until: e ? e - 90 * 1000 : Date.now() + 8 * 60 * 1000 });
+          return res.redirect(302, url);
+        }
       }
     }
     if (info.preview) return res.redirect(302, info.preview);

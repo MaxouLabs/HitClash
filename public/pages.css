@@ -76,3 +76,4 @@ details p { margin: 10px 0 0; }
 .doc .list a { color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .cta:hover { transform: none; } }
+.foot .legal { margin-top: 8px; font-size: 14px; }
