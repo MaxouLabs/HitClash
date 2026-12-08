@@ -648,7 +648,7 @@ const Timeline = {
 const urlRoom = new URLSearchParams(location.search).get('r');
 // Lien direct vers un jeu depuis les pages de présentation : /?jeu=qui
 const urlGame = new URLSearchParams(location.search).get('jeu');
-if (['tournoi', 'qui', 'aveugle'].includes(urlGame)) {
+if (['tournoi', 'qui', 'aveugle', 'seconde'].includes(urlGame)) {
   L.homeMode = urlGame;
   history.replaceState(null, '', '/');
 }
@@ -715,6 +715,7 @@ function render() {
   if (S.phase === 'preparing') return renderPrep();
   if (S.mode === 'qui') return S.phase === 'end' ? renderWhoEnd() : renderWho();
   if (S.mode === 'aveugle') return S.phase === 'end' ? renderBlindEnd() : renderBlind();
+  if (S.mode === 'seconde') return S.phase === 'end' ? renderSecondEnd() : renderSecond();
   if (S.phase === 'playing') return renderGame();
   if (S.phase === 'end') return renderEnd();
 }
@@ -806,15 +807,19 @@ function closePackPicker() {
 }
 
 // Thème du jour du classement à l'aveugle (change chaque jour, différent du bracket du jour)
-function dailyTheme() {
+function dailyTheme(mode = 'aveugle') {
   const all = [...DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label })), ...ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label }))];
   const day = Math.floor((Date.now() + 3600e3) / 864e5);
-  return all[(day * 7 + 3) % all.length];
+  // « 1 seconde » a son propre thème du jour, différent du classement à l'aveugle
+  return all[(day * 7 + (mode === 'seconde' ? 11 : 3)) % all.length];
 }
+// jeux qui se lancent directement sur un pack (thème du jour, genres…)
+const PACK_MODES = ['aveugle', 'seconde'];
 const HOME_TEXT = {
   tournoi: { t: ['Vos playlists.', 'Un seul son.'], l: "Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout." },
   qui: { t: ["C'est le son", 'de qui ?'], l: 'Chacun met sa playlist. Un son passe : devine à qui il appartient.' },
   aveugle: { t: ['Classe-les', "à l'aveugle."], l: '10 sons arrivent un par un. Place chacun de 1 à 10 sans savoir ce qui vient après.' },
+  seconde: { t: ['1 seconde.', 'Trouve le son.'], l: "Un son passe pendant 1 seconde. Tape son titre. Pas d'idée ? +1 seconde, mais moins de points." },
 };
 
 function renderHome() {
@@ -823,7 +828,8 @@ function renderHome() {
   const mode = L.homeMode || store.get('sc-mode') || 'tournoi';
   L.homeMode = HOME_TEXT[mode] ? mode : 'tournoi';
   const T = HOME_TEXT[L.homeMode];
-  const theme = dailyTheme();
+  const theme = dailyTheme(L.homeMode);
+  const packHome = PACK_MODES.includes(L.homeMode);
   $app.innerHTML = `
   <nav class="modes" aria-label="Choisir un jeu">
     ${Object.entries(MODES).map(([k, m]) => `<button class="${k === L.homeMode ? 'on' : ''}" data-mode="${k}" type="button">${h(m.label)}</button>`).join('')}
@@ -836,7 +842,7 @@ function renderHome() {
     <form class="home-form" id="homeForm" autocomplete="off">
       <input class="field" id="name" maxlength="16" placeholder="Ton pseudo" value="${h(name)}" aria-label="Ton pseudo" />
       <div class="row">
-        ${L.homeMode === 'aveugle'
+        ${packHome
           ? `<button class="pill huge" id="create" type="submit">Thème du jour : ${h(theme.label)}</button>`
           : `<button class="pill huge" id="create" type="submit">Créer un salon</button>
              ${L.homeMode === 'tournoi' ? '<button class="pill ghost huge" id="solo" type="button">Jouer en solo</button>' : ''}`}
@@ -856,20 +862,26 @@ function renderHome() {
       <div><b>3</b><p>2 points par bonne réponse. Et 1 point chaque fois que ton son piège quelqu'un.</p></div>
     </div>
     ${howToPlaylists()}
-  </section>` : L.homeMode === 'aveugle' ? `
+  </section>` : packHome ? `
   <section class="presets">
+    ${L.homeMode === 'seconde' ? `
+    <div class="steps sec-steps">
+      <div><b>1 s</b><p>Le son passe pendant une seconde. Tape son titre, les petites fautes sont acceptées.</p></div>
+      <div><b>+1</b><p>Pas d'idée ? Rallonge d'une seconde. 10 points à 1 s, 8 à 2 s, 6 à 3 s… Le premier qui trouve gagne 1 point de plus.</p></div>
+      <div><b>20 s</b><p>Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé. Seul ou jusqu'à 4.</p></div>
+    </div>` : ''}
     <button class="daily" data-kind="${theme.kind}" data-id="${theme.id}">
       <img class="daily-img" data-cover-key="${theme.kind === 'decade' ? 'decade-' : 'genre-'}${theme.id}" alt="" />
       <span class="daily-text">
         <span class="daily-kicker">Thème du jour</span>
         <span class="mega daily-name">${h(theme.label)}</span>
-        <span class="lede">10 sons de ce thème, un par un. Un nouveau thème chaque jour.</span>
+        <span class="lede">${L.homeMode === 'seconde' ? '10 sons de ce thème à trouver en 1 seconde. Un nouveau thème chaque jour.' : '10 sons de ce thème, un par un. Un nouveau thème chaque jour.'}</span>
         <span class="pill daily-go">Jouer ce thème</span>
       </span>
     </button>
     <button class="random own-artist" id="ownArtist" type="button">
       <span class="dice" aria-hidden="true">♫</span>
-      <span class="random-text"><b>Avec vos playlists ou vos artistes</b><span class="dim">Collez vos playlists Spotify ou Deezer, ou tapez vos artistes préférés dans le salon. Les 10 sons sont tirés de tout ça.</span></span>
+      <span class="random-text"><b>Avec vos playlists ou vos artistes</b><span class="dim">Collez vos playlists Spotify ou Deezer, ou tapez vos artistes préférés dans le salon. ${L.homeMode === 'seconde' ? 'Les sons à trouver' : 'Les 10 sons'} sont tirés de tout ça.</span></span>
       <span class="pill ghost random-go">Choisir mes sons</span>
     </button>
     <h2 class="h2 presets-title">Par décennie</h2>
@@ -932,7 +944,7 @@ function renderHome() {
     const n = getName();
     if (!n) return;
     L.focusArtist = true;
-    enter('create', { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' });
+    enter('create', { name: n, mode: PACK_MODES.includes(L.homeMode) ? L.homeMode : 'tournoi' });
   };
   const $name = document.getElementById('name');
   const getName = () => {
@@ -946,7 +958,7 @@ function renderHome() {
     if (r.error) return toast(r.error, 'error');
     store.set('sc-session', { code: r.code, pid: r.pid, secret: r.secret });
   };
-  const startPreset = (kind, id) => { const n = getName(); if (n) loadPack(kind, id, { name: n, mode: L.homeMode === 'aveugle' ? 'aveugle' : 'tournoi' }); };
+  const startPreset = (kind, id) => { const n = getName(); if (n) loadPack(kind, id, { name: n, mode: PACK_MODES.includes(L.homeMode) ? L.homeMode : 'tournoi' }); };
   const join = () => {
     const n = getName();
     const c = document.getElementById('code').value.trim().toUpperCase();
@@ -957,7 +969,7 @@ function renderHome() {
   document.getElementById('homeForm').onsubmit = (e) => {
     e.preventDefault();
     if (document.getElementById('code').value.trim().length === 4) return join();
-    if (L.homeMode === 'aveugle') return startPreset(theme.kind, String(theme.id));
+    if (packHome) return startPreset(theme.kind, String(theme.id));
     if (L.homeMode === 'tournoi' && L.homePack) { const pk = L.homePack; L.homePack = null; return startPreset(pk.kind, String(pk.id)); }
     const n = getName();
     if (n) enter('create', { name: n, mode: L.homeMode });
@@ -986,6 +998,7 @@ function renderLobby() {
   const mode = S.mode || 'tournoi';
   const ready = mode === 'qui' ? S.players.length >= 2 && S.players.every((p) => p.songs > 0)
     : mode === 'aveugle' ? total >= 10
+    : mode === 'seconde' ? total >= (S.secCount || 10)
     : (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
   const enough = true; // on peut lancer seul : la partie se joue alors comme en solo
   const invite = location.origin + '/?r=' + S.code;
@@ -1023,9 +1036,9 @@ function renderLobby() {
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
         <div>
-          <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : 'Tournoi tout prêt'}</p>
+          <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : mode === 'seconde' ? '1 seconde' : 'Tournoi tout prêt'}</p>
           <h2 class="big">${h(S.preset.name.replace('Bracket du jour : ', ''))}</h2>
-          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. Chacun fait son classement, puis on compare.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`} Invite tes potes avec le code, ou lance tout seul.</p>
+          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. Chacun fait son classement, puis on compare.` : mode === 'seconde' ? `${S.secCount || 10} sons tirés parmi ${total}, à trouver en 1 seconde.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`} Invite tes potes avec le code, ou lance tout seul.</p>
         </div>
       </div>` : `
       <div class="panel-block">
@@ -1052,8 +1065,8 @@ function renderLobby() {
       </div>`}
 
       ${mode === 'aveugle' ? '' : `<div class="panel-block">
-        <h2 class="h2">${mode === 'qui' ? 'Nombre de sons' : 'Durée de la partie'}</h2>
-        ${mode === 'qui' ? whoRoundsPicker(host) : sizePicker(host)}
+        <h2 class="h2">${mode === 'qui' || mode === 'seconde' ? 'Nombre de sons' : 'Durée de la partie'}</h2>
+        ${mode === 'qui' ? whoRoundsPicker(host) : mode === 'seconde' ? secCountPicker(host) : sizePicker(host)}
       </div>`}
 
       <div class="start-zone">

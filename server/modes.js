@@ -7,6 +7,10 @@ const LISTEN_MS = 25000 * F; // « C'est le son de qui ? » : temps pour répond
 const WHO_RESULT_MS = 5500 * F;
 const PLACE_MS = 30000 * F; // classement à l'aveugle : temps pour placer un son
 const PLACE_PAUSE_MS = 1400 * F; // petit temps pour voir où le son a atterri
+const SEC_COUNTDOWN_MS = 1800 * F; // « 1 seconde » : petit décompte avant l'extrait
+const SEC_ROUND_MS = 20000 * F; // temps maximum pour trouver un son
+const SEC_REVEAL_MS = 4500 * F; // réponse affichée avant le son suivant
+const SEC_MAX = 10; // on peut rallonger l'extrait jusqu'à 10 secondes
 
 // Prépare des sons (extraits audio + pochettes) et les range dans le pool de la partie
 async function prepareSongs(room, tracks, ownersOf) {
@@ -368,4 +372,262 @@ class BlindRoom extends Room {
   }
 }
 
-module.exports = { WhoRoom, BlindRoom };
+// =====================================================================
+// 1 seconde
+// Un son passe pendant 1 seconde : on tape son titre. +1 s pour réentendre plus long, mais moins de points.
+// =====================================================================
+const crypto = require('crypto');
+
+// Titre « nettoyé » pour comparer : sans accents, parenthèses, « feat. », « - Remastered »…
+function normTitle(x) {
+  return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\s*[\(\[].*?[\)\]]/g, ' ')
+    .replace(/\s+-\s+.*$/, ' ')
+    .replace(/\s+(feat|ft|featuring|avec|with)\.?\s.*$/, ' ')
+    .replace(/&/g, ' et ')
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/^(the|le|la|les|l) /, '')
+    .trim();
+}
+function lev(a, b) {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m || !n) return m || n;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+// 'ok' : bonne réponse ; 'close' : presque ; 'artist' : c'est l'artiste, pas le titre ; null : non
+function checkGuess(guess, song) {
+  const g = normTitle(guess);
+  const t = normTitle(song.title);
+  if (!g || !t) return null;
+  const nospace = (x) => x.replace(/ /g, '');
+  if (g === t || nospace(g) === nospace(t)) return 'ok';
+  const tol = t.length <= 4 ? 0 : t.length <= 8 ? 1 : t.length <= 15 ? 2 : 3;
+  if (lev(nospace(g), nospace(t)) <= tol) return 'ok';
+  // le titre complet est dans ce qui a été tapé (ex. « despacito luis fonsi »)
+  if (t.length >= 4 && (' ' + g + ' ').includes(' ' + t + ' ')) return 'ok';
+  // titre long : les premiers mots suffisent s'ils font l'essentiel (« bohemian rhapsody » pour un titre à rallonge)
+  if (t.length > 18 && g.length >= 10 && t.startsWith(g)) return 'ok';
+  if (lev(nospace(g), nospace(t)) <= tol + 2 || (g.length >= 4 && t.includes(g))) return 'close';
+  const a = normTitle(song.artist);
+  if (a && (g === a || lev(nospace(g), nospace(a)) <= 1)) return 'artist';
+  return null;
+}
+const secPoints = (sec) => Math.max(1, 12 - 2 * sec); // 1 s = 10, 2 s = 8, 3 s = 6, 4 s = 4, 5 s = 2, ensuite 1
+
+class SecondRoom extends Room {
+  constructor(code, opts, emit) {
+    super(code, opts, emit);
+    this.mode = 'seconde';
+    this.settings = { count: 10 };
+  }
+
+  reset() {
+    super.reset();
+    this.sKeys = [];
+    this.sIndex = 0;
+    this.sr = null; // manche en cours
+    this.sHistory = [];
+    this.aliases = new Map(); // clé audio opaque -> clé du son (le titre ne doit pas fuiter avant la réponse)
+  }
+
+  async start(byId) {
+    if (byId !== this.hostId) throw new Error('Seul le maître du jeu peut lancer la partie');
+    if (this.phase !== 'lobby') return;
+    const n = this.settings.count;
+    const src = this.preset ? [this.players.get(this.hostId)] : this.activePlayers();
+    const seen = new Set();
+    const all = [];
+    for (const p of src) for (const t of (p ? p.tracks : [])) if (!seen.has(t.dkey)) { seen.add(t.dkey); all.push(t); }
+    if (all.length < n) throw new Error(this.preset ? 'Le thème n’est pas encore chargé' : `Il faut au moins ${n} sons différents`);
+    this.reset();
+    for (const p of this.players.values()) p.score = 0;
+    this.phase = 'preparing';
+    this.emit(this);
+    try {
+      const keys = await prepareSongs(this, shuffle(all).slice(0, n + 6), () => []);
+      if (this.phase !== 'preparing') return;
+      if (keys.length < n) throw new Error('Pas assez de sons avec un extrait audio');
+      this.sKeys = keys.slice(0, n);
+      // une clé audio opaque par son : impossible de deviner le titre en regardant le réseau
+      for (const k of this.sKeys) {
+        const alias = 'x' + crypto.randomBytes(9).toString('hex');
+        this.aliases.set(alias, k);
+        audioRegistry.set(alias, audioRegistry.get(k));
+      }
+    } catch (e) {
+      if (this.phase !== 'preparing') return;
+      this.phase = 'lobby';
+      this.notice = { type: 'error', text: e.message };
+      this.emit(this);
+      return;
+    }
+    this.phase = 'playing';
+    this.nextRound();
+  }
+
+  aliasOf(key) {
+    for (const [a, k] of this.aliases) if (k === key) return a;
+    return null;
+  }
+
+  nextRound() {
+    clearTimeout(this.timer);
+    if (this.sIndex >= this.sKeys.length) return this.finishSecond();
+    const key = this.sKeys[this.sIndex];
+    const now = Date.now();
+    const players = {};
+    for (const p of this.activePlayers()) players[p.id] = { sec: 1, found: false, passed: false, at: null, tries: 0, pts: 0 };
+    this.sr = {
+      id: Math.random().toString(36).slice(2, 9),
+      key,
+      // passage de l'extrait (~30 s) : on évite le tout début, souvent un fondu
+      offset: 3 + Math.floor(Math.random() * 10),
+      status: 'listen',
+      starts: now + SEC_COUNTDOWN_MS,
+      ends: now + SEC_COUNTDOWN_MS + SEC_ROUND_MS,
+      players,
+      firstId: null,
+    };
+    this.emit(this);
+    this.timer = setTimeout(() => this.revealRound(), SEC_COUNTDOWN_MS + SEC_ROUND_MS);
+  }
+
+  playerOf(pid) {
+    const r = this.sr;
+    if (!r || r.status !== 'listen' || this.phase !== 'playing') throw new Error('Trop tard');
+    const me = r.players[pid];
+    if (!me) throw new Error('Tu ne joues pas cette manche');
+    return me;
+  }
+
+  extend(pid) {
+    const me = this.playerOf(pid);
+    if (me.found || me.passed) return me.sec;
+    me.sec = Math.min(SEC_MAX, me.sec + 1);
+    this.emit(this);
+    return me.sec;
+  }
+
+  guessSecond(pid, text) {
+    const me = this.playerOf(pid);
+    if (me.found || me.passed) return { result: me.found ? 'ok' : null };
+    if (Date.now() < this.sr.starts) throw new Error('Attends le son !');
+    const t = String(text || '').slice(0, 80);
+    if (!t.trim()) return { result: null };
+    me.tries++;
+    const res = checkGuess(t, this.pool.get(this.sr.key));
+    if (res === 'ok') {
+      me.found = true;
+      me.at = Date.now() - this.sr.starts;
+      me.pts = secPoints(me.sec);
+      // premier à trouver (à plusieurs) : +1
+      if (!this.sr.firstId && Object.keys(this.sr.players).length > 1) { this.sr.firstId = pid; me.pts += 1; }
+      const p = this.players.get(pid);
+      if (p) p.score += me.pts;
+      this.checkRoundDone();
+      this.emit(this);
+      return { result: 'ok', pts: me.pts };
+    }
+    this.emit(this);
+    return { result: res };
+  }
+
+  pass(pid) {
+    const me = this.playerOf(pid);
+    if (me.found) return;
+    me.passed = true;
+    this.checkRoundDone();
+    this.emit(this);
+  }
+
+  checkRoundDone() {
+    const r = this.sr;
+    if (!r || r.status !== 'listen') return;
+    const waiting = Object.entries(r.players).filter(([id, x]) => this.players.get(id)?.connected && !x.found && !x.passed);
+    if (!waiting.length) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.revealRound(), 700 * F);
+    }
+  }
+
+  revealRound() {
+    clearTimeout(this.timer);
+    const r = this.sr;
+    if (!r || r.status !== 'listen') return;
+    r.status = 'reveal';
+    r.revealEnds = Date.now() + SEC_REVEAL_MS;
+    this.sHistory.push({ key: r.key, players: JSON.parse(JSON.stringify(r.players)), firstId: r.firstId });
+    this.emit(this);
+    this.timer = setTimeout(() => { this.sIndex++; this.nextRound(); }, SEC_REVEAL_MS);
+  }
+
+  finishSecond() {
+    clearTimeout(this.timer);
+    this.sr = null;
+    this.phase = 'end';
+    this.emit(this);
+  }
+
+  setConnected(id, connected) {
+    super.setConnected(id, connected);
+    this.onPlayersChanged();
+  }
+
+  onPlayersChanged() {
+    if (this.phase === 'playing' && this.sr && this.sr.status === 'listen') this.checkRoundDone();
+  }
+
+  scoreList() {
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, score: p.score })).sort((a, b) => b.score - a.score);
+  }
+
+  stateFor(pid) {
+    const st = super.stateFor(pid);
+    st.secCount = this.settings.count;
+    const r = this.sr;
+    if (this.phase === 'playing' && r) {
+      const now = Date.now();
+      const next = this.sKeys[this.sIndex + 1];
+      st.sec = {
+        id: r.id,
+        index: this.sIndex,
+        total: this.sKeys.length,
+        status: r.status,
+        audio: this.aliasOf(r.key),
+        nextAudio: next ? this.aliasOf(next) : null,
+        offset: r.offset,
+        startsInMs: Math.max(0, r.starts - now),
+        endsMs: Math.max(0, r.ends - now),
+        totalMs: SEC_ROUND_MS,
+        max: SEC_MAX,
+        me: r.players[pid] || null,
+        players: Object.entries(r.players).map(([id, x]) => ({ id, found: x.found, passed: x.passed, sec: x.sec, pts: x.found ? x.pts : 0, first: r.firstId === id })),
+      };
+      if (r.status === 'reveal') {
+        st.sec.song = this.song(r.key);
+        st.sec.revealMs = Math.max(0, r.revealEnds - now);
+      }
+      st.scores = this.scoreList();
+    }
+    if (this.phase === 'end') {
+      st.scores = this.scoreList();
+      st.secEnd = {
+        songs: this.sHistory.map((x) => ({
+          ...this.song(x.key),
+          results: Object.entries(x.players).map(([id, y]) => ({ id, found: y.found, sec: y.sec, pts: y.pts, first: x.firstId === id })),
+        })),
+      };
+    }
+    return st;
+  }
+}
+
+module.exports = { WhoRoom, BlindRoom, SecondRoom, checkGuess, normTitle };

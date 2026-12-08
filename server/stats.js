@@ -84,7 +84,7 @@ const track = safe((room) => {
     const players = [...room.players.values()].filter((p) => p.connected);
     const sources = new Set();
     for (const p of players) for (const l of p.links || []) sources.add(l.type === 'artist' ? 'artiste' : l.source);
-    const songs = room.mode === 'aveugle' ? (room.bKeys || []).length : room.pool ? room.pool.size : null;
+    const songs = room.mode === 'aveugle' ? (room.bKeys || []).length : room.mode === 'seconde' ? (room.sKeys || []).length : room.pool ? room.pool.size : null;
     const r = q.start.run(room.code, room.mode || 'tournoi', now(), players.length, room.solo ? 1 : 0,
       room.preset ? String(room.preset.name || '').slice(0, 120) : null, [...sources].join(',') || null, songs || null);
     st.id = Number(r.lastInsertRowid);

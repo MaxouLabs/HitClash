@@ -107,6 +107,34 @@ const PAGES = [
 <p>Rap FR, années 80, Disney, musiques de films… Le thème change tous les jours. Reviens demain pour un nouveau classement.</p>`,
   },
   {
+    slug: 'trouve-le-son-en-1-seconde',
+    nav: '1 seconde',
+    title: 'Trouve le son en 1 seconde : le blind test le plus rapide · HitVersus',
+    desc: "Le son passe pendant 1 seconde : tape son titre. Pas d'idée ? +1 seconde, mais moins de points. Blind test gratuit en ligne, seul ou jusqu'à 4.",
+    h1: 'Trouve le son en 1 seconde',
+    lede: "Le défi de TikTok, en vrai jeu : un son passe pendant une seule seconde, et tu tapes son titre. Pas d'idée ? Rallonge d'une seconde, mais ça te coûte des points.",
+    cta: { label: 'Jouer à « 1 seconde »', href: '/?jeu=seconde' },
+    faq: [
+      ['Comment marchent les points ?', "Trouver le son en 1 seconde rapporte 10 points. Chaque seconde ajoutée en enlève 2 : 8 points à 2 secondes, 6 à 3 secondes, 4 à 4 secondes, 2 à 5 secondes, puis 1 point. À plusieurs, le premier qui trouve gagne 1 point de plus."],
+      ['Faut-il écrire le titre parfaitement ?', "Non. Les petites fautes, les majuscules, les accents et les mentions comme « feat. » ou « Remastered » ne comptent pas. Si tu tapes l'artiste au lieu du titre, le jeu te le signale."],
+      ['Combien de temps dure une partie ?', 'Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé ou passé. Une partie de 10 sons dure environ 3 minutes.'],
+      ['Avec quels sons peut-on jouer ?', "Un thème du jour différent chaque jour, des packs par genre ou par décennie (Rap FR, Années 2000, Disney…), ou vos propres playlists Spotify et Deezer, ou vos artistes préférés."],
+    ],
+    body: `
+<h2>Comment ça marche</h2>
+<ol class="steps">
+  <li><b>Le son passe pendant 1 seconde.</b> Une seule seconde d'un morceau, choisie au hasard dans l'extrait.</li>
+  <li><b>Tape son titre</b> dans la barre, autant d'essais que tu veux. Ce n'est pas un QCM : il faut vraiment le trouver.</li>
+  <li><b>Bloqué ?</b> Appuie sur « +1 s » pour réentendre le son une seconde de plus. Tu peux aussi réécouter la même durée gratuitement.</li>
+</ol>
+
+<h2>Un jeu qui va vite</h2>
+<p>Chaque son dure au plus 20 secondes. Dès que tout le monde a trouvé ou passé, la réponse s'affiche et le son suivant arrive. Parfait pour enchaîner les parties entre potes, en soirée ou en appel vidéo.</p>
+
+<h2>Seul ou jusqu'à 4</h2>
+<p>Joue seul pour battre ton record, ou crée un salon et donne le code à tes potes : chacun joue sur son téléphone, et le classement s'affiche à la fin.</p>`,
+  },
+  {
     slug: 'comment-ajouter-sa-playlist',
     nav: 'Ajouter sa playlist',
     title: 'Comment ajouter sa playlist Spotify ou Deezer · HitVersus',
@@ -150,9 +178,9 @@ const HUB = {
   slug: 'jeux-musicaux-entre-amis',
   nav: 'Tous les jeux',
   title: 'Jeux musicaux en ligne entre amis, gratuits et sans inscription · HitVersus',
-  desc: "3 jeux musicaux gratuits à jouer entre potes : tournoi de playlists Spotify et Deezer, « C'est le son de qui ? » et classement à l'aveugle. Sans inscription.",
+  desc: "4 jeux musicaux gratuits entre potes : tournoi de playlists, « C'est le son de qui ? », classement à l'aveugle et blind test en 1 seconde. Sans inscription.",
   h1: 'Jeux musicaux à jouer entre amis',
-  lede: "HitVersus réunit trois jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
+  lede: "HitVersus réunit quatre jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
   cta: { label: 'Jouer maintenant', href: '/' },
   faq: [
     ["C'est quoi HitVersus ?", "HitVersus est un site de jeux musicaux en ligne gratuit. On y joue avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts, seul ou jusqu'à 4 joueurs."],
@@ -268,11 +296,12 @@ ${packLinks(k.slug)}`,
 }
 
 HUB.body = `
-<h2>Les 3 jeux</h2>
+<h2>Les 4 jeux</h2>
 <ul class="list">
   <li><b><a href="/tournoi-de-playlists">Le tournoi de playlists</a> :</b> chacun colle sa playlist, tout se mélange, et vous votez jusqu'au dernier son debout.</li>
   <li><b><a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> :</b> un son passe, devine de quelle playlist il vient.</li>
   <li><b><a href="/classement-a-l-aveugle">Le classement à l'aveugle</a> :</b> 10 sons arrivent un par un, classe-les de 1 à 10 sans savoir la suite.</li>
+  <li><b><a href="/trouve-le-son-en-1-seconde">1 seconde</a> :</b> le son passe pendant 1 seconde, tape son titre. +1 seconde si tu bloques, mais moins de points.</li>
 </ul>
 <h2>Les tournois tout prêts</h2>
 <p>Pas de playlist sous la main ? Lance directement un tournoi par genre ou par époque :</p>
@@ -445,6 +474,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
 - [Tournoi de playlists](${SITE}/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
 - [C'est le son de qui ?](${SITE}/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
 - [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
+- [1 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (10 points à 1 s, 8 à 2 s, 6 à 3 s…).
 
 ## Tournois tout prêts
 

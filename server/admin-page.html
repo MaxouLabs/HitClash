@@ -107,7 +107,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const MODE = { tournoi: 'HitVersus', qui: "C'est le son de qui ?", aveugle: "Classement à l'aveugle" };
+const MODE = { tournoi: 'HitVersus', qui: "C'est le son de qui ?", aveugle: "Classement à l'aveugle", seconde: '1 seconde' };
 const PHASE = { lobby: 'Salon', preparing: 'Préparation', playing: 'En jeu', end: 'Fin' };
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR');
 const dur = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} j`;

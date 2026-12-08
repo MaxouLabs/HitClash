@@ -9,7 +9,7 @@ const MIN_SONGS = 16; // minimum pour un tournoi
 const BRACKET = 8; // taille du tableau final en duels (quarts, demies, finale)
 const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
 
-const F = process.env.FAST === '1' ? 0.02 : 1; // accéléré pour les tests automatiques
+const F = process.env.FAST === '1' ? Number(process.env.FAST_F || 0.02) : 1; // accéléré pour les tests automatiques
 const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
 const RESULT_MS_SMALL = 2600 * F; // résultat d'un carré ou d'un podium (4 sons, se lit vite)
 const INTRO_MS = 3200 * F; // écran « étape suivante » entre deux tours

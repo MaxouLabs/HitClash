@@ -8,7 +8,8 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { importLink, parseLink, dedupeKey, deezerFreshPreview, cleanClientTracks, DEMO } = require('./importers');
 const { Room, audioRegistry } = require('./game');
-const { WhoRoom, BlindRoom } = require('./modes');
+const { WhoRoom, BlindRoom, SecondRoom } = require('./modes');
+const MODE_CLASS = { qui: WhoRoom, aveugle: BlindRoom, seconde: SecondRoom };
 const stats = require('./stats');
 const admin = require('./admin');
 
@@ -122,6 +123,14 @@ if (DEMO) {
 // ---------- Salons ----------
 const rooms = new Map();
 admin.mount(app, { rooms, stats });
+// Tests automatiques uniquement (mode démo) : titre du son en cours de « 1 seconde »
+if (process.env.DEMO === '1') {
+  app.get('/api/test-secret/:code', (req, res) => {
+    const r = rooms.get(req.params.code);
+    const s = r && r.sr && r.pool.get(r.sr.key);
+    res.json({ title: s ? s.title : null });
+  });
+}
 const sockets = new Map(); // pid -> socket
 
 // Nombre de parties en cours : la mise à jour automatique du serveur attend qu'il soit à 0.
@@ -193,7 +202,7 @@ io.on('connection', (socket) => {
   socket.on('create', safe(({ name, solo, mode }, ack) => {
     const code = newCode();
     // trois jeux : le tournoi, « C'est le son de qui ? » et le classement à l'aveugle
-    const Cls = mode === 'qui' ? WhoRoom : mode === 'aveugle' ? BlindRoom : Room;
+    const Cls = MODE_CLASS[mode] || Room;
     const r = new Cls(code, { solo: !!solo && mode !== 'qui' }, broadcast);
     rooms.set(code, r);
     stats.event('salon');
@@ -288,6 +297,8 @@ io.on('connection', (socket) => {
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') return;
     if (r.mode === 'qui') {
       if ([10, 15, 20, 30].includes(rounds)) r.settings.rounds = rounds;
+    } else if (r.mode === 'seconde') {
+      if ([10, 15, 20].includes(rounds)) r.settings.count = rounds;
     } else if (['courte', 'moyenne', 'longue'].includes(size) && r.sizeAllowed(size)) r.settings.size = size;
     broadcast(r);
   }));
@@ -346,6 +357,25 @@ io.on('connection', (socket) => {
     ack && ack({ ok: true });
   }));
 
+  // 1 seconde : ma réponse, +1 s, je passe
+  const secRoom = (id) => {
+    const r = room();
+    if (!r || r.mode !== 'seconde' || !r.sr || r.sr.id !== id) throw new Error('Ce son est terminé');
+    return r;
+  };
+  socket.on('sGuess', safe(({ id, text }, ack) => {
+    const res = secRoom(id).guessSecond(socket.data.pid, text);
+    ack && ack({ ok: true, ...res });
+  }));
+  socket.on('sExtend', safe(({ id }, ack) => {
+    const sec = secRoom(id).extend(socket.data.pid);
+    ack && ack({ ok: true, sec });
+  }));
+  socket.on('sPass', safe(({ id }, ack) => {
+    secRoom(id).pass(socket.data.pid);
+    ack && ack({ ok: true });
+  }));
+
   socket.on('joker', safe(({ key }, ack) => {
     const r = room();
     if (!r) return;
@@ -357,8 +387,8 @@ io.on('connection', (socket) => {
   socket.on('switchMode', safe(({ mode }, ack) => {
     const r = room();
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') throw new Error('Seul le maître du jeu peut changer de jeu');
-    const Cls = mode === 'qui' ? WhoRoom : mode === 'aveugle' ? BlindRoom : Room;
-    if (r.mode === (mode === 'qui' || mode === 'aveugle' ? mode : 'tournoi')) return ack && ack({ ok: true });
+    const Cls = MODE_CLASS[mode] || Room;
+    if (r.mode === (MODE_CLASS[mode] ? mode : 'tournoi')) return ack && ack({ ok: true });
     clearTimeout(r.timer);
     clearTimeout(r.closeTimer);
     const nr = new Cls(r.code, { solo: r.solo && mode !== 'qui' }, broadcast);
