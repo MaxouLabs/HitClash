@@ -1325,7 +1325,7 @@ function reelView(m) {
       <p class="spot-artist" id="spotArtist">${h(s.artist)}</p>
     </div>
     ${isHost()
-      ? `<p class="spot-hint">${S.solo ? '' : 'Tu es le maître du jeu. '}Clique n'importe où pour passer au son suivant</p>
+      ? `<p class="spot-hint">${S.solo ? '' : 'Tu es le maître du jeu. '}${W().tap} l'écran pour passer au son suivant</p>
          <button class="pill spot-vote" id="toVote">Passer au vote</button>`
       : `<p class="spot-hint">${h((playerById(S.hostId) || {}).name || 'Le maître du jeu')} fait défiler les sons</p>`}
   </div>`;
@@ -1412,7 +1412,7 @@ function tileView(s, m) {
       <span class="eq"><i></i><i></i><i></i></span>
       <button class="play" data-play="${h(s.key)}" aria-label="Écouter">▶</button>
       <span class="pickers" data-pickers="${h(s.key)}"></span>
-      <span class="mask-q"><b>?</b><small>Survole pour découvrir</small></span>
+      <span class="mask-q"><b>?</b><small>${W().see} pour découvrir</small></span>
     </div>
     <div class="t ellipsis">${h(s.title)}</div>
     <div class="a ellipsis">${h(s.artist)}</div>
@@ -1427,8 +1427,8 @@ function voteBar(m) {
     return `${note}<div class="result-line"><div id="cd"></div></div>`;
   }
   const tie = m.tiebreak ? `<p class="notice">Égalité ! Départagez les sons en surbrillance : ${m.slots === 1 ? 'il reste 1 place' : `il reste ${m.slots} places`}.</p>`
-    : m.podium ? `<p class="podium-help">Les sons sont cachés : survole-les un par un pour les découvrir, puis clique dans l'ordre, du 1er au 3e${alone() ? '' : '. Personne ne voit tes choix'}. Le 3e part au repêchage.</p>`
-    : m.special === 'repechage' ? `<p class="podium-help">Seconde chance : les 3es des podiums. Survole-les pour les découvrir, puis sauve-en un.</p>`
+    : m.podium ? `<p class="podium-help">Les sons sont cachés : ${W().seel}-les un par un pour les découvrir, puis ${canHover() ? 'clique' : 'retouche-les'} dans l'ordre, du 1er au 3e${alone() ? '' : '. Personne ne voit tes choix'}. Le 3e part au repêchage.</p>`
+    : m.special === 'repechage' ? `<p class="podium-help">Seconde chance : les 3es des podiums. ${W().see}-les pour les découvrir, puis sauve-en un.</p>`
     : '';
   return `${tie}
   <div class="vote-bar">
@@ -1453,7 +1453,7 @@ function duelView(m) {
     return `
     <div class="${cls}" data-key="${h(s.key)}" ${res ? '' : 'data-pick="1"'} style="--img:url('${img(s.cover).replace(/'/g, '%27')}')">
       ${m.special === 'barrage' ? `<div class="side-tag">${s.key === m.songs[1].key ? 'Repêché' : '2e d\u2019un autre podium'}</div>` : ''}
-      <div class="art"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" /></div>
+      <div class="art"><img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />${res ? '' : `<button class="side-play" data-play="${h(s.key)}" aria-label="Réécouter">▶</button>`}</div>
       <div class="t">${h(s.title)}</div>
       <div class="a">${h(s.artist)}</div>
       ${res && !S.solo ? `<div class="dim small" style="margin-top:8px">${Math.floor(m.tally[s.key] || 0)} vote${Math.floor(m.tally[s.key] || 0) > 1 ? 's' : ''}</div>` : ''}
@@ -1485,6 +1485,10 @@ function bracketView() {
 }
 
 const canHover = () => matchMedia('(hover: hover)').matches;
+// les mots changent selon l'appareil : « clique / survole » à la souris, « touche » au doigt
+const W = () => canHover()
+  ? { tap: 'Clique', tapl: 'clique', retap: 'reclique', see: 'Survole', seel: 'survole' }
+  : { tap: 'Touche', tapl: 'touche', retap: 'retouche', see: 'Touche', seel: 'touche' };
 // après un rafraîchissement de l'écran, la souris « entre » dans un son sans avoir bougé :
 // on ne rejoue le son que si la souris a vraiment bougé depuis
 document.addEventListener('mousemove', () => { L.mouseMoved = true; }, { passive: true });
@@ -1510,6 +1514,15 @@ function bindGame(m) {
     el.addEventListener('mouseleave', () => { if (Player.curKey === k && canHover()) Player.stop(); });
     if (el.dataset.pick) el.addEventListener('click', (e) => {
       if (e.target.closest('[data-play]') || e.target.closest('[data-joker]')) return;
+      // au doigt, un son caché se découvre (et s'écoute) au premier toucher, et se choisit au deuxième
+      if (!canHover() && el.classList.contains('masked')) {
+        unmask(el);
+        if (!L.submitted && S.match && S.match.status === 'voting') {
+          Player.play(k, 15000);
+          if (el.dataset.cover) Backdrop.set(el.dataset.cover);
+        }
+        return;
+      }
       unmask(el);
       togglePick(k);
     });
@@ -1556,7 +1569,7 @@ function togglePick(k) {
   if (L.picks.has(k)) L.picks.delete(k);
   else {
     if (needPicks(m) === 1) L.picks.clear();
-    else if (L.picks.size >= needPicks(m)) return toast(m.podium ? 'Ton podium est complet : reclique sur un son pour le retirer' : `Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
+    else if (L.picks.size >= needPicks(m)) return toast(m.podium ? `Ton podium est complet : ${W().retap} sur un son pour le retirer` : `Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
     L.picks.add(k);
   }
   sendDraft();
@@ -1609,10 +1622,10 @@ function updateDynamic() {
   const duel = S.round.stage === 'duel';
   const pc = document.getElementById('pickCount');
   if (pc) pc.innerHTML = duel
-    ? (L.submitted ? 'Vote envoyé. Tu peux encore changer d’avis.' : 'Clique sur ton son préféré. Survole pour réécouter.')
+    ? (L.submitted ? 'Vote envoyé. Tu peux encore changer d’avis.' : (canHover() ? 'Clique sur ton son préféré. Survole pour réécouter.' : 'Touche ton son préféré. ▶ pour réécouter.'))
     : m.podium
     ? `${L.picks.size}/${needPicks(m)}<small>${L.picks.size >= needPicks(m) ? 'Podium complet' : `Choisis ton ${RANK_TXT[L.picks.size]}`}</small>`
-    : `${L.picks.size}/${needPicks(m)}<small class="hover-hint">Survole un son pour le réécouter</small>`;
+    : `${L.picks.size}/${needPicks(m)}<small class="hover-hint">${canHover() ? 'Survole un son pour le réécouter' : '▶ pour réécouter un son'}</small>`;
   const sub = document.getElementById('submit');
   if (sub) {
     sub.disabled = L.picks.size !== needPicks(m) || L.submitted;
@@ -1622,7 +1635,7 @@ function updateDynamic() {
   if (w) {
     const active = S.players.filter((p) => p.connected).length;
     w.textContent = m.status !== 'voting' || S.solo ? ''
-      : m.closingMs ? `Tout le monde a validé : résultat dans quelques secondes. Clique sur un son pour changer d'avis.`
+      : m.closingMs ? `Tout le monde a validé : résultat dans quelques secondes. ${W().tap} un son pour changer d'avis.`
       : L.submitted ? `En attente des autres, ${m.voted.length} vote${m.voted.length > 1 ? 's' : ''} sur ${active}. Tu peux encore changer d'avis.` : '';
   }
   // pastilles des joueurs sur les sons qu'ils choisissent (même avant de valider)
@@ -1694,9 +1707,10 @@ function renderEnd() {
       <p class="artist">${h(c.artist)}</p>
       ${S.solo || S.preset ? '' : `<p class="from"><span class="dim">Il venait de la playlist de </span>${owners.map((p) => `<span class="who" style="--c:${p.color}"><i></i>${h(p.name)}</span>`).join('')}</p>`}
       <div class="end-actions">
-        <button class="pill" id="share">Partager l'image</button>
-        <button class="pill ghost" id="replay2" aria-label="Pause">❚❚ Pause</button>
+        <button class="pill" id="share">Partager</button>
+        <button class="pill ghost" id="replay2" aria-label="Pause">❚❚<span class="lbl"> Pause</span></button>
         ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
+        <button class="pill ghost" id="quit">Accueil</button>
       </div>
     </div>
   </section>
@@ -1722,7 +1736,7 @@ function renderEnd() {
   const btn = document.getElementById('replay2');
   const label = () => {
     const on = Player.curKey === c.key;
-    btn.innerHTML = on ? '❚❚ Pause' : '▶ Écouter';
+    btn.innerHTML = on ? '❚❚<span class="lbl"> Pause</span>' : '▶<span class="lbl"> Écouter</span>';
     btn.setAttribute('aria-label', on ? 'Pause' : 'Écouter');
   };
   const playChamp = () => { Player.play(c.key, 30000, () => label(), 0); label(); };
@@ -1731,6 +1745,8 @@ function renderEnd() {
   if (again) again.onclick = () => call('lobby');
   const rp = document.getElementById('replay');
   if (rp) rp.onclick = () => replay(rp);
+  const quit = document.getElementById('quit');
+  if (quit) quit.onclick = () => leave();
   if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); playChamp(); }
   else label();
 }

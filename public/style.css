@@ -639,3 +639,72 @@ html, body { touch-action: manipulation; }
 .site-foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; }
 .site-foot a { color: var(--dim); text-decoration: none; }
 .site-foot a:hover { color: var(--white); text-decoration: underline; }
+
+/* ---------- Téléphone : le contenu du vote d'abord ---------- */
+.roster li > .small { white-space: nowrap; }
+@media (max-width: 720px) {
+  .top { padding: 14px 16px; }
+  main { padding-left: 16px; padding-right: 16px; }
+  /* zones tactiles plus confortables */
+  .modes { gap: 4px 18px; }
+  .modes button { padding: 10px 0 8px; }
+  .textbtn { padding: 10px 0; }
+  .roster li { flex-wrap: wrap; gap: 6px 10px; }
+  .roster b { font-size: 20px; }
+  /* en-tête de manche compact : une seule ligne de progression qui défile */
+  .hud { margin-bottom: 14px; gap: 8px; }
+  .hud > div:first-child { min-width: 0; width: 100%; }
+  .hud .round { font-size: 19px; }
+  .hud .sub { font-size: 13px; line-height: 1.35; }
+  .plan.compact { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-top: 8px; padding-bottom: 2px; }
+  .plan.compact::-webkit-scrollbar { display: none; }
+  .plan.compact li { flex: none; }
+  .plan.compact li.done { display: none; }
+  /* duel : les deux sons côte à côte, visibles sans faire défiler */
+  .duel { grid-template-columns: 1fr 1fr; min-height: 0; margin: 0 -16px; }
+  .side { min-height: 0; padding: 18px 10px 22px; }
+  .side .art { width: 86%; }
+  .side .t { font-size: clamp(18px, 5.4vw, 24px); margin-top: 12px; }
+  .side .a { font-size: 13px; margin-top: 4px; }
+  .vs { top: 34%; width: 46px; height: 46px; font-size: 17px; box-shadow: 0 0 0 6px rgba(255,255,255,.12), 0 0 40px rgba(255,255,255,.4); }
+}
+@media (max-width: 720px) and (max-height: 700px) {
+  .hud .sub { display: none; }
+}
+/* duel au doigt : bouton pour réécouter chaque son (à la souris, le survol suffit) */
+.side-play { display: none; }
+@media (hover: none) {
+  .side-play {
+    display: grid; place-items: center; position: absolute; left: 8px; bottom: 8px; width: 44px; height: 44px;
+    border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; backdrop-filter: blur(6px);
+  }
+}
+@media (max-width: 720px) {
+  .site-foot nav a, .site-foot .about a { display: inline-block; padding: 6px 0; }
+}
+
+/* ---------- Boutons principaux toujours visibles, sans faire défiler ---------- */
+/* fin de partie (les trois jeux) : barre fixée en bas de l'écran */
+.end-actions, .mode-end .end-actions {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0;
+  display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 26px 16px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(0,0,0,.92) 60%, rgba(0,0,0,0));
+}
+main:has(.end-actions) { padding-bottom: 150px; }
+/* salon : le bouton « Lancer » reste collé en bas tant qu'on remplit le salon */
+.start-zone {
+  position: sticky; bottom: 0; z-index: 20; margin-top: 30px;
+  padding: 18px 0 calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(0,0,0,.9) 65%, rgba(0,0,0,0));
+}
+@media (max-width: 720px) {
+  .end-actions, .mode-end .end-actions { flex-wrap: nowrap; gap: 6px; padding: 22px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .end-actions .pill { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 8px; font-size: 15px; white-space: nowrap; }
+  .end-actions .dim { flex: 2 1 0; text-align: center; font-size: 13px; line-height: 1.3; }
+  .end-actions #replay2 { flex: 0 0 48px; padding: 0; }
+  .end-actions #replay2 .lbl { display: none; }
+  .start-zone .dim { font-size: 13px; }
+  .start-zone { gap: 8px 14px; }
+  .start-zone .pill.huge { width: 100%; }
+}
