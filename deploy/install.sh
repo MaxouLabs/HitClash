@@ -35,8 +35,10 @@ fi
 
 echo "==> Utilisateur dédié et code du jeu"
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin "$APP_USER"
+git config --system --add safe.directory "$DIR" 2>/dev/null || true
 if [ -d "$DIR/.git" ]; then
-  git -C "$DIR" pull --ff-only
+  chown -R "$APP_USER:$APP_USER" "$DIR"
+  sudo -u "$APP_USER" git -C "$DIR" pull --ff-only
 else
   git clone "$REPO" "$DIR"
 fi
