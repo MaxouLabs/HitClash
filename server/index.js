@@ -9,9 +9,12 @@ const { Server } = require('socket.io');
 const { importLink, parseLink, dedupeKey, deezerFreshPreview, cleanClientTracks, DEMO } = require('./importers');
 const { Room, audioRegistry } = require('./game');
 const { WhoRoom, BlindRoom } = require('./modes');
+const stats = require('./stats');
+const admin = require('./admin');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
+app.set('trust proxy', 'loopback'); // derrière Caddy : la vraie IP du visiteur est dans X-Forwarded-For
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: false } });
 
@@ -100,6 +103,7 @@ if (DEMO) {
 
 // ---------- Salons ----------
 const rooms = new Map();
+admin.mount(app, { rooms, stats });
 const sockets = new Map(); // pid -> socket
 
 // Nombre de parties en cours : la mise à jour automatique du serveur attend qu'il soit à 0.
@@ -124,6 +128,7 @@ function newCode() {
 
 function broadcast(room) {
   room.touch();
+  stats.track(room);
   if (room.phase === 'lobby') room.fixSize();
   for (const pid of room.players.keys()) {
     const s = sockets.get(pid);
@@ -146,6 +151,8 @@ function attach(socket, room, pid) {
 const secrets = new Map(); // pid -> secret
 
 io.on('connection', (socket) => {
+  const xff = String(socket.handshake.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  stats.visit(xff || socket.handshake.address);
   const room = () => rooms.get(socket.data.code);
   const safe = (fn) => async (data, ack) => {
     let acked = false;
@@ -169,6 +176,7 @@ io.on('connection', (socket) => {
     const Cls = mode === 'qui' ? WhoRoom : mode === 'aveugle' ? BlindRoom : Room;
     const r = new Cls(code, { solo: !!solo && mode !== 'qui' }, broadcast);
     rooms.set(code, r);
+    stats.event('salon');
     const pid = crypto.randomUUID();
     const secret = crypto.randomBytes(12).toString('hex');
     secrets.set(pid, secret);
@@ -375,7 +383,7 @@ io.on('connection', (socket) => {
     r.removePlayer(socket.data.pid);
     sockets.delete(socket.data.pid);
     socket.data.code = null;
-    if (!r.players.size) rooms.delete(r.code);
+    if (!r.players.size) { stats.roomGone(r); rooms.delete(r.code); }
     else { r.onPlayersChanged(); broadcast(r); }
   }));
 
@@ -396,6 +404,7 @@ setInterval(() => {
     const anyone = [...r.players.values()].some((p) => p.connected);
     if ((!anyone && now - r.lastActivity > 15 * 60 * 1000) || now - r.lastActivity > 6 * 3600 * 1000) {
       clearTimeout(r.timer);
+      stats.roomGone(r);
       rooms.delete(code);
     }
   }

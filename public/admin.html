@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin · HitVersus</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <style>
+    @font-face { font-family: 'B'; font-weight: 200 800; font-stretch: 75% 100%; src: url(/fonts/bricolage-grotesque-latin-wdth-normal.woff2) format('woff2-variations'); }
+    :root { --dim: rgba(255,255,255,.6); --hair: rgba(255,255,255,.14); --card: rgba(255,255,255,.05); --win: #7dffb2; --warn: #ffd166; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #000; color: #fff; font-family: 'B', system-ui, sans-serif; font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--hair); position: sticky; top: 0; background: rgba(0,0,0,.85); backdrop-filter: blur(10px); z-index: 2; }
+    .logo { font-weight: 800; font-size: 22px; letter-spacing: -.03em; font-stretch: 80%; color: #fff; text-decoration: none; }
+    .logo small { font-weight: 500; color: var(--dim); font-size: 14px; letter-spacing: 0; margin-left: 8px; }
+    main { padding: 24px clamp(16px, 4vw, 40px) 60px; max-width: 1200px; margin: 0 auto; }
+    h2 { font-size: 18px; margin: 34px 0 12px; letter-spacing: -.01em; }
+    button, input, select { font: inherit; color: inherit; }
+    .btn { background: #fff; color: #000; border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 700; cursor: pointer; }
+    .btn.ghost { background: transparent; color: #fff; border: 1px solid var(--hair); }
+    .field { background: transparent; border: 0; border-bottom: 1px solid var(--hair); padding: 10px 2px; width: 100%; outline: none; font-size: 17px; }
+    .field:focus { border-color: #fff; }
+    .login { max-width: 360px; margin: 14vh auto; display: grid; gap: 18px; }
+    .login h1 { margin: 0; font-size: 40px; letter-spacing: -.04em; font-stretch: 78%; }
+    .err { color: #ff8a8a; min-height: 1.4em; margin: 0; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .tile { background: var(--card); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 16px; }
+    .tile b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -.03em; font-stretch: 85%; line-height: 1.1; }
+    .tile span { color: var(--dim); font-size: 13px; }
+    .tile.live b { color: var(--win); }
+    .seg { display: inline-flex; border: 1px solid var(--hair); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+    .seg button { background: none; border: 0; padding: 7px 14px; cursor: pointer; color: var(--dim); white-space: nowrap; }
+    .seg button.on { background: #fff; color: #000; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th { text-align: left; font-weight: 600; color: var(--dim); padding: 8px 10px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
+    td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.07); vertical-align: top; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--hair); border-radius: 14px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .bars { display: grid; gap: 6px; }
+    .bar { display: grid; grid-template-columns: 92px 1fr 70px; align-items: center; gap: 10px; font-size: 13px; }
+    .bar i { display: block; height: 10px; border-radius: 6px; background: #fff; min-width: 2px; }
+    .bar i.v { background: rgba(255,255,255,.35); }
+    .bar em { font-style: normal; color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--hair); white-space: nowrap; }
+    .pill.playing { border-color: var(--win); color: var(--win); }
+    .pill.end { color: var(--dim); }
+    .pill.abandon { border-color: var(--warn); color: var(--warn); }
+    .empty { color: var(--dim); padding: 14px; }
+    .muted { color: var(--dim); }
+    .legend { color: var(--dim); font-size: 13px; margin: -6px 0 10px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #fff; margin: 0 4px 0 10px; vertical-align: -1px; }
+    .legend i.v { background: rgba(255,255,255,.35); }
+    form.pw { display: grid; gap: 12px; max-width: 380px; }
+    .hidden { display: none !important; }
+    @media (max-width: 560px) {
+      #updated { display: none; }
+      .tiles { grid-template-columns: 1fr 1fr; }
+      .tile b { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <section id="login" class="login hidden">
+    <h1>Admin</h1>
+    <form id="loginForm">
+      <input class="field" id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" />
+    </form>
+    <p class="err" id="loginErr"></p>
+    <button class="btn" form="loginForm" type="submit">Se connecter</button>
+  </section>
+
+  <div id="dash" class="hidden">
+    <header>
+      <a class="logo" href="/">hitversus<small>admin</small></a>
+      <div><span class="muted" id="updated"></span> <button class="btn ghost" id="logout">Se déconnecter</button></div>
+    </header>
+    <main>
+      <div class="tiles" id="liveTiles"></div>
+
+      <h2>Fréquentation</h2>
+      <div class="seg" id="period">
+        <button data-p="jour" class="on">24 h</button><button data-p="semaine">7 jours</button><button data-p="mois">30 jours</button><button data-p="toujours">Tout</button>
+      </div>
+      <div class="tiles" id="periodTiles"></div>
+
+      <h2>Les 30 derniers jours</h2>
+      <p class="legend"><i class="v"></i>visiteurs <i></i>parties</p>
+      <div class="bars" id="days"></div>
+
+      <h2>Salons ouverts maintenant</h2>
+      <div class="scroll"><table id="live"></table></div>
+
+      <div class="grid2">
+        <div><h2>Packs les plus joués (30 jours)</h2><div class="scroll"><table id="packs"></table></div></div>
+        <div><h2>Sons gagnants (30 jours)</h2><div class="scroll"><table id="winners"></table></div></div>
+      </div>
+      <div class="grid2">
+        <div><h2>Jeux (30 jours)</h2><div class="scroll"><table id="modes"></table></div></div>
+        <div><h2>Joueurs par partie (30 jours)</h2><div class="scroll"><table id="players"></table></div></div>
+      </div>
+
+      <h2>Dernières parties</h2>
+      <div class="scroll"><table id="recent"></table></div>
+
+      <h2>Changer le mot de passe</h2>
+      <form class="pw" id="pwForm">
+        <input class="field" id="pwCur" type="password" autocomplete="current-password" placeholder="Mot de passe actuel" aria-label="Mot de passe actuel" />
+        <input class="field" id="pwNew" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères min.)" aria-label="Nouveau mot de passe" />
+        <p class="err" id="pwMsg"></p>
+        <div><button class="btn" type="submit">Changer le mot de passe</button></div>
+      </form>
+      <p class="muted" style="margin-top:30px">Serveur : <span id="srv"></span></p>
+    </main>
+  </div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MODE = { tournoi: 'HitVersus', qui: "C'est le son de qui ?", aveugle: "Classement à l'aveugle" };
+const PHASE = { lobby: 'Salon', preparing: 'Préparation', playing: 'En jeu', end: 'Fin' };
+const fmt = (n) => Number(n || 0).toLocaleString('fr-FR');
+const dur = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} j`;
+const when = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+let data = null, period = 'jour', timer = null;
+
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, ...j };
+}
+
+function show(which) {
+  $('login').classList.toggle('hidden', which !== 'login');
+  $('dash').classList.toggle('hidden', which !== 'dash');
+}
+
+async function load() {
+  const d = await api('/api/admin/stats');
+  if (d.status === 401) { clearInterval(timer); show('login'); $('pw').focus(); return; }
+  data = d;
+  show('dash');
+  render();
+}
+
+function table(el, head, rows, empty) {
+  $(el).innerHTML = rows.length
+    ? `<thead><tr>${head.map(([t, c]) => `<th class="${c || ''}">${t}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td class="${head[i][1] || ''}">${v}</td>`).join('')}</tr>`).join('')}</tbody>`
+    : `<tbody><tr><td class="empty">${empty}</td></tr></tbody>`;
+}
+
+function render() {
+  const d = data;
+  const playing = d.live.filter((r) => r.phase === 'playing' || r.phase === 'preparing').length;
+  $('liveTiles').innerHTML = [
+    ['live', d.enLigne, 'joueurs connectés'],
+    ['live', playing, 'parties en cours'],
+    ['', d.live.length, 'salons ouverts'],
+  ].map(([c, n, l]) => `<div class="tile ${c}"><b>${fmt(n)}</b><span>${l}</span></div>`).join('');
+
+  const t = (d.totals || {})[period] || {};
+  $('periodTiles').innerHTML = [
+    [t.visiteurs, 'visiteurs'], [t.salons, 'salons créés'], [t.parties, 'parties lancées'], [t.terminees, 'parties terminées'],
+  ].map(([n, l]) => `<div class="tile"><b>${fmt(n)}</b><span>${l}</span></div>`).join('');
+
+  const days = (d.parJour || []);
+  const max = Math.max(1, ...days.map((x) => Math.max(x.visiteurs, x.parties)));
+  $('days').innerHTML = days.length ? days.map((x) => `
+    <div class="bar"><span class="muted">${new Date(x.jour).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+      <span><i class="v" style="width:${(x.visiteurs / max) * 100}%"></i><i style="width:${(x.parties / max) * 100}%;margin-top:3px"></i></span>
+      <em>${fmt(x.visiteurs)} · ${fmt(x.parties)}</em></div>`).join('') : '<p class="empty">Pas encore de données.</p>';
+
+  table('live', [['Code'], ['Jeu'], ['État'], ['Joueurs', 'num'], ['Pack'], ['Sons', 'num'], ['Dernière action', 'num']],
+    d.live.map((r) => [h(r.code), h(MODE[r.mode] || r.mode) + (r.solo ? ' <span class="muted">(solo)</span>' : ''),
+      `<span class="pill ${r.phase}">${PHASE[r.phase] || r.phase}</span>`, `${r.connectes}/${r.joueurs}`, h(r.pack || '—'), r.sons ?? '—', 'il y a ' + dur(r.inactifDepuis)]),
+    'Aucun salon ouvert pour le moment.');
+
+  table('packs', [['Pack'], ['Parties', 'num']], (d.packs || []).map((r) => [h(r.pack), fmt(r.n)]), 'Pas encore de parties.');
+  table('winners', [['Son'], ['Artiste'], ['Victoires', 'num']], (d.gagnants || []).map((r) => [h(r.winner), h(r.artiste), fmt(r.n)]), 'Pas encore de tournoi terminé.');
+  table('modes', [['Jeu'], ['Parties', 'num']], (d.modes || []).map((r) => [h(MODE[r.mode] || r.mode), fmt(r.n)]), 'Pas encore de parties.');
+  table('players', [['Joueurs'], ['Parties', 'num']], (d.joueurs || []).map((r) => [r.players === 1 ? '1 (seul)' : r.players, fmt(r.n)]), 'Pas encore de parties.');
+
+  table('recent', [['Début'], ['Jeu'], ['Joueurs', 'num'], ['Sons', 'num'], ['Pack / sources'], ['Résultat']],
+    (d.dernieres || []).map((r) => [when(r.started), h(MODE[r.mode] || r.mode), r.players + (r.solo ? ' (solo)' : ''), r.songs ?? '—',
+      h(r.pack || (r.sources ? 'Playlists : ' + r.sources : '—')),
+      r.ended ? (r.winner ? `🏆 ${h(r.winner)} <span class="muted">${h(r.winner_artist)}</span>` : `<span class="pill end">Terminée en ${dur(Math.round((r.ended - r.started) / 1000))}</span>`)
+        : r.aborted ? '<span class="pill abandon">Abandonnée</span>' : '<span class="pill playing">En cours</span>']),
+    'Pas encore de parties.');
+
+  $('srv').textContent = `démarré il y a ${dur(d.serveur.demarreIlYa)}, ${d.serveur.memoireMo} Mo de mémoire utilisée`;
+  $('updated').textContent = 'mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+$('period').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  period = b.dataset.p;
+  for (const x of $('period').children) x.classList.toggle('on', x === b);
+  if (data) render();
+};
+
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('loginErr').textContent = '';
+  const r = await api('/api/admin/login', { password: $('pw').value });
+  if (!r.ok) { $('loginErr').textContent = r.error || 'Connexion impossible'; return; }
+  $('pw').value = '';
+  start();
+};
+
+$('logout').onclick = async () => { await api('/api/admin/logout', {}); clearInterval(timer); show('login'); };
+
+$('pwForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api('/api/admin/password', { current: $('pwCur').value, next: $('pwNew').value });
+  $('pwMsg').style.color = r.ok ? 'var(--win)' : '';
+  $('pwMsg').textContent = r.ok ? 'Mot de passe changé. Reconnecte-toi avec le nouveau.' : (r.error || 'Erreur');
+  if (r.ok) { $('pwCur').value = ''; $('pwNew').value = ''; setTimeout(() => { clearInterval(timer); show('login'); }, 1500); }
+};
+
+function start() { load(); clearInterval(timer); timer = setInterval(load, 10000); }
+start();
+</script>
+</body>
+</html>
