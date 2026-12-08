@@ -131,7 +131,9 @@ app.get('/interne/parties-en-cours', (req, res) => {
   let n = 0;
   for (const room of rooms.values()) {
     const live = [...room.players.values()].some((p) => p.connected);
-    if (live && (room.phase === 'preparing' || room.phase === 'playing')) n++;
+    // une partie abandonnée dans un onglet ouvert (rien depuis 3 minutes) ne bloque pas les mises à jour
+    const recent = Date.now() - (room.lastActivity || 0) < 3 * 60 * 1000;
+    if (live && recent && (room.phase === 'preparing' || room.phase === 'playing')) n++;
   }
   res.type('text').send(String(n));
 });
