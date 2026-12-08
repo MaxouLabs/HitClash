@@ -281,18 +281,29 @@ const Snip = {
     const startedAt = performance.now();
     this.playing = true;
     secProgress(0, sec);
-    const tick = () => {
-      if (this.token !== token) return;
+    // coupe pile à la fin : selon la position du son, ou selon l'horloge si le son avance mal.
+    // Un minuteur fait la coupure (les animations peuvent être ralenties par le navigateur), l'anneau suit à part.
+    let over = false;
+    const check = () => {
+      if (over) return true;
+      if (this.token !== token) { over = true; clearInterval(iv); return true; }
       const t = a.currentTime;
       const elapsed = (performance.now() - startedAt) / 1000;
-      secProgress(Math.min(1, Math.max(t - startPos, elapsed) / sec), sec);
-      // coupe pile à la fin : selon la position du son, ou selon l'horloge si le son avance mal
       if (t >= end || elapsed >= sec + 0.05 || a.paused) {
+        over = true;
+        clearInterval(iv);
         a.pause();
         this.playing = false;
         secProgress(1, sec, true);
-        return;
+        return true;
       }
+      return false;
+    };
+    const iv = setInterval(check, 20);
+    const tick = () => {
+      if (check()) return;
+      const elapsed = (performance.now() - startedAt) / 1000;
+      secProgress(Math.min(1, Math.max(a.currentTime - startPos, elapsed) / sec), sec);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
