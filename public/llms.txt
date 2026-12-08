@@ -1,0 +1,35 @@
+# HitVersus
+
+> HitVersus (https://hitversus.com) est un site français de jeux musicaux en ligne, gratuit et sans inscription. On y joue dans le navigateur, seul ou jusqu'à 4 joueurs, avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts (genres, décennies, thèmes).
+
+## Les jeux
+
+- [Tournoi de playlists](https://hitversus.com/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
+- [C'est le son de qui ?](https://hitversus.com/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
+- [Classement à l'aveugle](https://hitversus.com/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
+
+## Tournois tout prêts
+
+- [Tournoi Rap FR](https://hitversus.com/tournoi-rap-fr): Le meilleur son de rap français, c’est lequel ?
+- [Tournoi Rap FR old school](https://hitversus.com/tournoi-rap-fr-old-school): Le classique du rap français old school
+- [Tournoi Rap US & UK](https://hitversus.com/tournoi-rap-us-et-uk): Le meilleur son de rap US et UK
+- [Tournoi Pop](https://hitversus.com/tournoi-pop): Le meilleur son pop du moment
+- [Tournoi Années 80](https://hitversus.com/tournoi-annees-80): La meilleure chanson des années 80
+- [Tournoi Années 90](https://hitversus.com/tournoi-annees-90): La meilleure chanson des années 90
+- [Tournoi Années 2000](https://hitversus.com/tournoi-annees-2000): Le meilleur tube des années 2000
+- [Tournoi Années 2010](https://hitversus.com/tournoi-annees-2010): Le meilleur son des années 2010
+- [Tournoi Chanson française](https://hitversus.com/tournoi-chanson-francaise): La plus belle chanson française
+- [Tournoi Disney](https://hitversus.com/tournoi-disney): La meilleure chanson Disney
+- [Tournoi Musiques de films](https://hitversus.com/tournoi-musiques-de-films): La meilleure musique de film
+- [Tournoi Jeux vidéo](https://hitversus.com/tournoi-jeux-video): La meilleure musique de jeu vidéo
+- [Tournoi Hits TikTok](https://hitversus.com/tournoi-hits-tiktok): Le meilleur son TikTok
+- [Tournoi Soirée](https://hitversus.com/tournoi-soiree): Le meilleur son de soirée
+- [Tournoi Love songs](https://hitversus.com/tournoi-love-songs): La plus belle chanson d’amour
+- [Tournoi Rock](https://hitversus.com/tournoi-rock): Le meilleur son de rock
+- [Tournoi K-pop](https://hitversus.com/tournoi-k-pop): Le meilleur son de K-pop
+- [Tournoi Électro](https://hitversus.com/tournoi-electro): Le meilleur son électro
+
+## Aide
+
+- [Ajouter sa playlist Spotify ou Deezer](https://hitversus.com/comment-ajouter-sa-playlist)
+- [Tous les jeux musicaux entre amis](https://hitversus.com/jeux-musicaux-entre-amis)

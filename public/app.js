@@ -628,6 +628,17 @@ if (['tournoi', 'qui', 'aveugle'].includes(urlGame)) {
   L.homeMode = urlGame;
   history.replaceState(null, '', '/');
 }
+// Lien direct vers un pack depuis les pages « Tournoi Rap FR », etc. : /?pack=rap-fr
+const packSlug = (label) => label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const urlPack = new URLSearchParams(location.search).get('pack');
+if (urlPack) {
+  const found = DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label }))
+    .concat(ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label })))
+    .find((x) => packSlug(x.label) === urlPack);
+  if (found) { L.homePack = found; L.homeMode = 'tournoi'; }
+  history.replaceState(null, '', '/');
+}
 
 socket.on('connect', async () => {
   const sess = store.get('sc-session');
@@ -901,12 +912,14 @@ function renderHome() {
     e.preventDefault();
     if (document.getElementById('code').value.trim().length === 4) return join();
     if (L.homeMode === 'aveugle') return startPreset(theme.kind, String(theme.id));
+    if (L.homeMode === 'tournoi' && L.homePack) { const pk = L.homePack; L.homePack = null; return startPreset(pk.kind, String(pk.id)); }
     const n = getName();
     if (n) enter('create', { name: n, mode: L.homeMode });
   };
   const soloBtn = document.getElementById('solo');
   if (soloBtn) soloBtn.onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true }); };
   document.getElementById('join').onclick = join;
+  if (L.homeMode === 'tournoi' && L.homePack) document.getElementById('create').textContent = 'Tournoi ' + L.homePack.label;
   if (urlRoom) document.getElementById('create').textContent = 'Rejoindre le salon ' + urlRoom.toUpperCase();
   if (!name) $name.focus();
 }

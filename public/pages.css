@@ -66,4 +66,13 @@ details p { margin: 10px 0 0; }
 .foot a:hover, .foot a[aria-current] { color: #fff; text-decoration: underline; }
 .foot p { margin: 0; }
 
+
+.crumbs { font-size: 14px; color: var(--dim); margin-bottom: 18px; }
+.crumbs a { text-decoration: none; }
+.crumbs a:hover { text-decoration: underline; }
+.chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chips a { display: inline-block; padding: 7px 14px; border: 1px solid var(--hair); border-radius: 999px; text-decoration: none; font-size: 16px; }
+.chips a:hover { background: #fff; color: #000; }
+.doc .list a { color: #fff; }
+
 @media (prefers-reduced-motion: reduce) { .cta:hover { transform: none; } }

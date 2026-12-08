@@ -16,6 +16,11 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: false } });
 
 app.get('/sante', (req, res) => res.type('text').send('ok'));
+// L'ancienne adresse Render renvoie vers le vrai site (une seule adresse pour Google)
+app.use((req, res, next) => {
+  if (/\.onrender\.com$/i.test(req.hostname || '')) return res.redirect(301, 'https://hitversus.com' + req.originalUrl);
+  next();
+});
 // Pas de cache long pour le site (sinon les joueurs gardent l'ancienne version après une mise à jour) ;
 // seules les polices, qui ne changent jamais, sont gardées longtemps.
 app.use(express.static(path.join(__dirname, '..', 'public'), {
@@ -96,6 +101,18 @@ if (DEMO) {
 // ---------- Salons ----------
 const rooms = new Map();
 const sockets = new Map(); // pid -> socket
+
+// Nombre de parties en cours : la mise à jour automatique du serveur attend qu'il soit à 0.
+// Réservé au serveur lui-même (les visiteurs passent par Caddy, qui ajoute X-Forwarded-For).
+app.get('/interne/parties-en-cours', (req, res) => {
+  if (req.headers['x-forwarded-for'] || !/^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '')) return res.status(404).end();
+  let n = 0;
+  for (const room of rooms.values()) {
+    const live = [...room.players.values()].some((p) => p.connected);
+    if (live && (room.phase === 'preparing' || room.phase === 'playing')) n++;
+  }
+  res.type('text').send(String(n));
+});
 
 function newCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';

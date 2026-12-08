@@ -96,6 +96,41 @@ systemctl is-active --quiet hitversus && echo "HitVersus est à jour et tourne."
 EOF
 chmod +x /usr/local/bin/hitversus-update
 
+echo "==> Mise à jour automatique depuis GitHub (seulement quand personne ne joue)"
+cat > /usr/local/bin/hitversus-auto-update <<EOF
+#!/usr/bin/env bash
+# Toutes les 2 minutes : si une nouvelle version est sur GitHub et qu'aucune partie n'est en cours, on l'installe.
+set -uo pipefail
+cd $DIR
+sudo -u $APP_USER git fetch -q origin main || exit 0
+[ "\$(sudo -u $APP_USER git rev-parse HEAD)" = "\$(sudo -u $APP_USER git rev-parse origin/main)" ] && exit 0
+N=\$(curl -fsS --max-time 5 http://127.0.0.1:3000/interne/parties-en-cours || echo 0)
+if [ "\$N" != "0" ]; then echo "Nouvelle version en attente : \$N partie(s) en cours"; exit 0; fi
+/usr/local/bin/hitversus-update
+EOF
+chmod +x /usr/local/bin/hitversus-auto-update
+cat > /etc/systemd/system/hitversus-auto-update.service <<EOF
+[Unit]
+Description=Mise à jour automatique de HitVersus
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hitversus-auto-update
+EOF
+cat > /etc/systemd/system/hitversus-auto-update.timer <<EOF
+[Unit]
+Description=Vérifie les mises à jour de HitVersus toutes les 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now hitversus-auto-update.timer
+
 echo "==> Pare-feu"
 ufw allow OpenSSH
 ufw allow 80/tcp
@@ -110,7 +145,7 @@ if curl -fsS http://127.0.0.1:3000/sante >/dev/null; then
   echo ""
   echo "Installation terminée : le jeu tourne."
   echo "Dès que hitversus.com pointe vers ce serveur, Caddy obtient le certificat HTTPS tout seul."
-  echo "Mettre à jour plus tard : sudo hitversus-update"
+  echo "Mises à jour : automatiques depuis GitHub, dès qu'aucune partie n'est en cours."
 else
   echo "Le jeu ne répond pas encore. Voir : journalctl -u hitversus -n 50"
 fi

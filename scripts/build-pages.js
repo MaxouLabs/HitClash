@@ -7,6 +7,7 @@ const path = require('path');
 const SITE = 'https://hitversus.com';
 const OUT = path.join(__dirname, '..', 'public');
 const today = new Date().toISOString().slice(0, 10);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const PAGES = [
   {
@@ -17,6 +18,12 @@ const PAGES = [
     h1: 'Le tournoi de vos playlists',
     lede: "Chacun colle sa playlist. Tout se mélange. Vous votez pour vos sons préférés, manche après manche, jusqu'à ce qu'il n'en reste qu'un.",
     cta: { label: 'Lancer un tournoi', href: '/?jeu=tournoi' },
+    faq: [
+      ['Faut-il un compte Spotify ou Deezer pour jouer ?', "Non. Il suffit du lien d'une playlist publique Spotify ou Deezer. Sans playlist, on choisit un pack tout prêt : Rap FR, Pop, Années 2000, Disney, Jeux vidéo…"],
+      ['HitVersus est-il gratuit ?', 'Oui. Le jeu est gratuit, sans inscription et sans rien à installer : il se joue dans le navigateur, sur téléphone comme sur ordinateur.'],
+      ['On peut jouer à combien ?', "Jusqu'à 4 joueurs dans un même salon, chacun sur son appareil, ou seul en mode solo."],
+      ['Combien de temps dure un tournoi ?', 'Environ 12 minutes pour une partie courte de 64 sons, 22 minutes pour 128 sons et 35 minutes pour 256 sons.'],
+    ],
     body: `
 <h2>Comment ça marche</h2>
 <ol class="steps">
@@ -39,11 +46,7 @@ const PAGES = [
 
 <h2>Le classement des joueurs</h2>
 <p>À la fin, chaque joueur marque des points avec les sons qu'il a apportés : 1 point par son qualifié en poule, 2 par duel gagné et 5 pour le vainqueur. Le meilleur goût musical gagne.</p>
-
-<h2>Questions fréquentes</h2>
-<details><summary>Faut-il un compte Spotify ou Deezer ?</summary><p>Non. Il suffit du lien d'une playlist publique. Sans playlist, choisissez un pack tout prêt.</p></details>
-<details><summary>C'est gratuit ?</summary><p>Oui, rien à installer, tout se passe dans le navigateur, sur téléphone comme sur ordinateur.</p></details>
-<details><summary>On peut jouer à combien ?</summary><p>Jusqu'à 4 joueurs dans un salon, chacun sur son téléphone ou son ordinateur. Ou seul, en mode solo.</p></details>`,
+`,
   },
   {
     slug: 'c-est-le-son-de-qui',
@@ -53,6 +56,11 @@ const PAGES = [
     h1: "C'est le son de qui ?",
     lede: "Chacun ajoute sa playlist. Un son passe. À toi de deviner de quelle playlist il vient. Tu vas découvrir ce que tes potes écoutent vraiment.",
     cta: { label: 'Jouer à « C’est le son de qui ? »', href: '/?jeu=qui' },
+    faq: [
+      ['Combien de joueurs faut-il ?', "Au moins 2 joueurs, jusqu'à 4. Chacun joue sur son téléphone ou son ordinateur."],
+      ["Et si je n'ai pas de playlist ?", 'Tape simplement tes artistes préférés : le jeu va chercher leurs sons les plus connus.'],
+      ['Comment gagne-t-on des points ?', "2 points quand tu trouves à qui appartient le son, et 1 point chaque fois qu'un de tes sons piège un autre joueur."],
+    ],
     body: `
 <h2>Comment ça marche</h2>
 <ol class="steps">
@@ -79,6 +87,11 @@ const PAGES = [
     h1: "Le classement à l'aveugle",
     lede: "10 sons arrivent un par un. Tu dois placer chacun de 1 à 10, tout de suite, sans savoir ce qui vient après. Une fois placé, on ne revient pas en arrière.",
     cta: { label: 'Jouer le thème du jour', href: '/?jeu=aveugle' },
+    faq: [
+      ["C'est quoi un classement à l'aveugle ?", "Un jeu où 10 sons arrivent un par un : il faut placer chacun de 1 à 10 tout de suite, sans connaître les sons suivants ni pouvoir revenir en arrière."],
+      ['Le thème change tous les jours ?', 'Oui, un nouveau thème est proposé chaque jour. On peut aussi choisir un genre, une décennie, ou ses propres playlists et artistes.'],
+      ['On peut y jouer à plusieurs ?', "Oui. Tout le monde classe les mêmes sons, puis le jeu affiche le pourcentage d'accord entre les joueurs."],
+    ],
     body: `
 <h2>Comment ça marche</h2>
 <ol class="steps">
@@ -101,6 +114,10 @@ const PAGES = [
     h1: 'Jouer avec tes propres sons',
     lede: "Tous les jeux de HitVersus marchent avec tes playlists. Il suffit d'en copier le lien.",
     cta: { label: 'Créer un salon', href: '/' },
+    faq: [
+      ['Pourquoi ma playlist Spotify ne marche pas ?', "Elle doit être publique. Dans Spotify, ouvre le menu de la playlist (les trois points) et vérifie qu'elle est bien publique, puis copie à nouveau le lien."],
+      ['Quelles playlists sont acceptées ?', 'Les playlists Spotify et Deezer publiques. On peut aussi taper des noms d’artistes à la place.'],
+    ],
     body: `
 <h2>Depuis Spotify</h2>
 <ol class="steps">
@@ -125,23 +142,143 @@ const PAGES = [
   },
 ];
 
-const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// ---------------------------------------------------------------------------
+// Page carrefour : tous les jeux et tous les tournois
+// ---------------------------------------------------------------------------
+const HUB = {
+  slug: 'jeux-musicaux-entre-amis',
+  nav: 'Tous les jeux',
+  title: 'Jeux musicaux en ligne entre amis, gratuits et sans inscription · HitVersus',
+  desc: "3 jeux musicaux gratuits à jouer entre potes : tournoi de playlists Spotify et Deezer, « C'est le son de qui ? » et classement à l'aveugle. Sans inscription.",
+  h1: 'Jeux musicaux à jouer entre amis',
+  lede: "HitVersus réunit trois jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
+  cta: { label: 'Jouer maintenant', href: '/' },
+  faq: [
+    ["C'est quoi HitVersus ?", "HitVersus est un site de jeux musicaux en ligne gratuit. On y joue avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts, seul ou jusqu'à 4 joueurs."],
+    ['Faut-il créer un compte ?', 'Non. On choisit un pseudo, on crée un salon et on partage le code ou le lien.'],
+    ['Ça marche sur téléphone ?', 'Oui, sur téléphone, tablette et ordinateur, directement dans le navigateur.'],
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Pages « tournoi » par pack (ce que les gens cherchent : « meilleur son de rap français »…)
+// slug = même règle que packSlug() dans public/app.js
+// ---------------------------------------------------------------------------
+const PACKS = [
+  { label: 'Rap FR', h1: 'Le meilleur son de rap français, c’est lequel ?',
+    intro: "Les plus gros sons du rap français du moment s'affrontent, en poules puis en duels. Chacun vote pour ses préférés, jusqu'à ce qu'il n'en reste qu'un. Le genre de débat qui finit en dispute entre potes, mais cette fois avec un vainqueur officiel." },
+  { label: 'Rap FR old school', h1: 'Le classique du rap français old school',
+    intro: "IAM, NTM, MC Solaar, Booba, Rohff, Lunatic, Diam's, Oxmo Puccino, 113, Mafia K'1 Fry… Les classiques des années 90 et 2000 reviennent pour un tournoi. Quel morceau mérite vraiment sa place au sommet ?" },
+  { label: 'Rap US & UK', h1: 'Le meilleur son de rap US et UK',
+    intro: "Drake, Kendrick Lamar, Travis Scott, Eminem, 2Pac, The Notorious B.I.G., Snoop Dogg… Les plus grands noms du rap américain et anglais, tirés au hasard à chaque partie. À vous de désigner le classique ultime." },
+  { label: 'Pop', h1: 'Le meilleur son pop du moment',
+    intro: "Les hits pop les plus écoutés du moment, réunis dans un tournoi. Écoutez, votez, éliminez : le refrain qui reste en tête à la fin est votre tube n°1." },
+  { label: 'Années 80', h1: 'La meilleure chanson des années 80',
+    intro: "Synthés, tubes de boum et refrains cultes : les hits des années 80 s'affrontent. Un tournoi parfait pour une soirée où toutes les générations jouent ensemble." },
+  { label: 'Années 90', h1: 'La meilleure chanson des années 90',
+    intro: "Eurodance, boys bands, rap et rock : les tubes des années 90 reviennent pour un tournoi. Lequel a le mieux vieilli ? Votez pour le savoir." },
+  { label: 'Années 2000', h1: 'Le meilleur tube des années 2000',
+    intro: "Les hits des années 2000, ceux qu'on chantait à fond en soirée et qu'on connaît encore par cœur. Un tournoi pour désigner LE son de la décennie." },
+  { label: 'Années 2010', h1: 'Le meilleur son des années 2010',
+    intro: "Les tubes des années 2010 s'affrontent en poules puis en duels. Un concentré de nostalgie récente, pour savoir quel morceau a vraiment marqué la décennie." },
+  { label: 'Chanson française', h1: 'La plus belle chanson française',
+    intro: "La chanson française dans un tournoi : variété, classiques et artistes d'aujourd'hui. Idéal pour jouer en famille, chacun défend ses favoris." },
+  { label: 'Disney', h1: 'La meilleure chanson Disney',
+    intro: "Les chansons Disney s'affrontent dans un tournoi. Celle que tout le monde chante en chœur va-t-elle aller au bout ? Un jeu parfait avec les enfants comme entre adultes." },
+  { label: 'Musiques de films', h1: 'La meilleure musique de film',
+    intro: "Les grandes bandes originales de cinéma réunies dans un tournoi. Thèmes épiques, mélodies au piano, scènes cultes : laquelle donne le plus de frissons ?" },
+  { label: 'Jeux vidéo', h1: 'La meilleure musique de jeu vidéo',
+    intro: "Super Mario, Zelda, Tetris, Pokémon, Minecraft, Undertale, Halo, Skyrim, Celeste, Hollow Knight… Les vraies musiques de jeux vidéo s'affrontent. Quel thème est le plus culte ?" },
+  { label: 'Hits TikTok', h1: 'Le meilleur son TikTok',
+    intro: "Les sons devenus viraux sur TikTok réunis dans un tournoi. Lequel mérite vraiment son succès ? Votez entre potes." },
+  { label: 'Soirée', h1: 'Le meilleur son de soirée',
+    intro: "Les sons qui font danser tout le monde en soirée s'affrontent. Le gagnant est tout trouvé pour lancer la prochaine fête." },
+  { label: 'Love songs', h1: 'La plus belle chanson d’amour',
+    intro: "Les plus belles chansons d'amour s'affrontent dans un tournoi. Ballades, classiques et tubes romantiques : laquelle vous touche le plus ?" },
+  { label: 'Rock', h1: 'Le meilleur son de rock',
+    intro: "Les classiques du rock réunis dans un tournoi. Riffs cultes et refrains de stade : quel morceau mérite le titre ?" },
+  { label: 'K-pop', h1: 'Le meilleur son de K-pop',
+    intro: "BTS, BLACKPINK, Stray Kids, TWICE, NewJeans, aespa, SEVENTEEN… Les groupes de K-pop s'affrontent dans un tournoi. Quel titre va remporter vos votes ?" },
+  { label: 'Électro', h1: 'Le meilleur son électro',
+    intro: "French touch, house et électro réunis dans un tournoi. Quel morceau mérite de faire vibrer la piste jusqu'au bout ?" },
+];
+const packSlug = (label) => label.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+for (const k of PACKS) {
+  k.pack = packSlug(k.label);
+  k.slug = 'tournoi-' + k.pack;
+}
+const packLinks = (except) => `<ul class="chips">${PACKS.filter((k) => k.slug !== except)
+  .map((k) => `<li><a href="/${k.slug}">${esc(k.label)}</a></li>`).join('')}</ul>`;
+
+for (const k of PACKS) {
+  Object.assign(k, {
+    nav: 'Tournoi ' + k.label,
+    title: `Tournoi ${k.label} : ${k.h1.charAt(0).toLowerCase() + k.h1.slice(1).replace(/ \?$/, '')} ? · HitVersus`,
+    desc: `${k.intro.split('. ')[0]}. Tournoi musical gratuit à jouer en ligne entre amis ou en solo.`.slice(0, 158),
+    lede: k.intro,
+    cta: { label: `Lancer le tournoi ${k.label}`, href: `/?pack=${k.pack}` },
+    body: `
+<h2>Comment se joue le tournoi ${esc(k.label)}</h2>
+<ol class="steps">
+  <li><b>Lance le tournoi.</b> Choisis ton pseudo : le pack ${esc(k.label)} est déjà prêt.</li>
+  <li><b>Invite tes potes</b> avec le code du salon (jusqu'à 4 joueurs), ou joue seul.</li>
+  <li><b>Vote</b> manche après manche : poules, podium, puis duels jusqu'à la finale.</li>
+</ol>
+<p>Tu peux aussi ajouter tes propres playlists Spotify ou Deezer pour mélanger leurs sons avec ceux du pack.</p>
+<h2>Les autres tournois</h2>
+${packLinks(k.slug)}`,
+    faq: [
+      [`Comment savoir quel est le meilleur son ${k.label} ?`, `Lance le tournoi ${k.label} sur HitVersus : les sons s'affrontent en poules puis en duels, et vos votes désignent le vainqueur.`],
+      ['Le tournoi est-il gratuit ?', 'Oui, gratuit et sans inscription, dans le navigateur.'],
+    ],
+  });
+}
+
+HUB.body = `
+<h2>Les 3 jeux</h2>
+<ul class="list">
+  <li><b><a href="/tournoi-de-playlists">Le tournoi de playlists</a> :</b> chacun colle sa playlist, tout se mélange, et vous votez jusqu'au dernier son debout.</li>
+  <li><b><a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> :</b> un son passe, devine de quelle playlist il vient.</li>
+  <li><b><a href="/classement-a-l-aveugle">Le classement à l'aveugle</a> :</b> 10 sons arrivent un par un, classe-les de 1 à 10 sans savoir la suite.</li>
+</ul>
+<h2>Les tournois tout prêts</h2>
+<p>Pas de playlist sous la main ? Lance directement un tournoi par genre ou par époque :</p>
+${packLinks('')}
+<h2>Pour quelles occasions ?</h2>
+<p>Une soirée entre amis, un apéro, un appel en visio, un trajet en voiture, un repas de famille, ou un moment à tuer en solo. Il suffit d'un téléphone par joueur.</p>`;
+
+// ---------------------------------------------------------------------------
+// Rendu
+// ---------------------------------------------------------------------------
+const MAIN_NAV = [HUB, ...PAGES];
 
 function nav(current) {
-  return PAGES.map((p) => `<a href="/${p.slug}"${p.slug === current ? ' aria-current="page"' : ''}>${esc(p.nav)}</a>`).join('');
+  return MAIN_NAV.map((p) => `<a href="/${p.slug}"${p.slug === current ? ' aria-current="page"' : ''}>${esc(p.nav)}</a>`).join('');
+}
+
+function faqHtml(faq) {
+  if (!faq || !faq.length) return '';
+  return `<h2>Questions fréquentes</h2>\n${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n')}`;
 }
 
 function page(p) {
   const url = `${SITE}/${p.slug}`;
-  const ld = {
-    '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    name: p.h1,
-    description: p.desc,
-    url,
-    inLanguage: 'fr',
-    isPartOf: { '@type': 'WebSite', name: 'HitVersus', url: SITE + '/' },
-  };
+  const graph = [
+    { '@type': 'WebPage', '@id': url, name: p.title, description: p.desc, url, inLanguage: 'fr',
+      isPartOf: { '@id': SITE + '/#site' } },
+    { '@type': 'WebSite', '@id': SITE + '/#site', name: 'HitVersus', url: SITE + '/', inLanguage: 'fr' },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'HitVersus', item: SITE + '/' },
+      { '@type': 'ListItem', position: 2, name: p.nav, item: url },
+    ] },
+  ];
+  if (p.faq && p.faq.length) {
+    graph.push({ '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({
+      '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
+  }
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -162,9 +299,10 @@ function page(p) {
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preload" href="/fonts/bricolage-grotesque-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/pages.css" />
-  <script type="application/ld+json">${JSON.stringify(ld)}</script>
+  <script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })}</script>
 </head>
 <body>
   <header class="bar">
@@ -172,10 +310,12 @@ function page(p) {
     <a class="play" href="/">Jouer</a>
   </header>
   <main class="doc">
+    <nav class="crumbs" aria-label="Fil d'Ariane"><a href="/">HitVersus</a> / <span>${esc(p.nav)}</span></nav>
     <h1>${esc(p.h1)}</h1>
     <p class="lede">${esc(p.lede)}</p>
     <p><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>
     ${p.body.trim()}
+    ${faqHtml(p.faq)}
     <p class="again"><a class="cta" href="${p.cta.href}">${esc(p.cta.label)}</a></p>
   </main>
   <footer class="foot">
@@ -187,13 +327,36 @@ function page(p) {
 `;
 }
 
-for (const p of PAGES) fs.writeFileSync(path.join(OUT, p.slug + '.html'), page(p));
+const ALL = [HUB, ...PAGES, ...PACKS];
+for (const p of ALL) fs.writeFileSync(path.join(OUT, p.slug + '.html'), page(p));
 
-const urls = ['', ...PAGES.map((p) => p.slug)];
+// Sitemap
+const urls = ['', ...ALL.map((p) => p.slug)];
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}
 </urlset>
 `);
 
-console.log(`${PAGES.length} pages et sitemap.xml générés.`);
+// llms.txt : résumé du site pour les assistants IA (ChatGPT, Perplexity, Claude…)
+fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
+
+> HitVersus (${SITE}) est un site français de jeux musicaux en ligne, gratuit et sans inscription. On y joue dans le navigateur, seul ou jusqu'à 4 joueurs, avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts (genres, décennies, thèmes).
+
+## Les jeux
+
+- [Tournoi de playlists](${SITE}/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
+- [C'est le son de qui ?](${SITE}/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
+- [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
+
+## Tournois tout prêts
+
+${PACKS.map((k) => `- [Tournoi ${k.label}](${SITE}/${k.slug}): ${k.h1}`).join('\n')}
+
+## Aide
+
+- [Ajouter sa playlist Spotify ou Deezer](${SITE}/comment-ajouter-sa-playlist)
+- [Tous les jeux musicaux entre amis](${SITE}/${HUB.slug})
+`);
+
+console.log(`${ALL.length} pages, sitemap.xml et llms.txt générés.`);

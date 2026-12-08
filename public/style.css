@@ -630,6 +630,12 @@ html, body { touch-action: manipulation; }
 
 /* ---------- Pied de page de l'accueil (liens vers les pages de présentation) ---------- */
 .site-foot { padding: 28px 20px 36px; text-align: center; font-size: 14px; }
+.site-foot .about { max-width: 62ch; margin: 24px auto 28px; color: var(--dim); text-align: left; }
+.site-foot .about h2 { font-size: 20px; color: var(--white); margin: 0 0 8px; letter-spacing: -0.01em; }
+.site-foot .about p { margin: 0 0 10px; }
+.site-foot .about ul { margin: 0; padding-left: 1.1em; }
+.site-foot .about li { margin-bottom: 4px; }
+.site-foot .about a { color: var(--white); }
 .site-foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; }
 .site-foot a { color: var(--dim); text-decoration: none; }
 .site-foot a:hover { color: var(--white); text-decoration: underline; }
