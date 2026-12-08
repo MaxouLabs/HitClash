@@ -119,6 +119,42 @@ const DECADES = [
   { label: 'Années 2010', id: '14917741483', q: ['10s', '2010s'], re: /10s|2010/ },
   { label: 'Années 2020', id: '13650084141', q: ['20s', '2020s'], re: /20s|202\d/ },
 ];
+const PACK_COVERS = {
+  'genre-0': 'cover/a7f9bae0243c512059298a68d09f45a1',
+  'genre-116': 'artist/7601c5c0e2bd16cb585898316fd0dfec',
+  'genre-rapus': 'artist/8d8316146026d7e6ce377e314536df62',
+  'genre-132': 'artist/877872aaf75694f11d53c318700ab2b5',
+  'genre-165': 'artist/8ced041da2bed70d5715f0860956169b',
+  'genre-152': 'artist/71eeb9e2eeb375df35a3c0654a5a01ab',
+  'genre-113': 'artist/2d527fa03e106ed82a28f161694278d3',
+  'genre-106': 'artist/638e69b9caaf9f9f3f8826febea7b543',
+  'genre-52': 'artist/3634186855460543a9476870a912a31a',
+  'genre-197': 'artist/044a3f315b041864887a8dd8709e6926',
+  'genre-169': 'artist/b8138428e7b0ce78843106b4b83d4e77',
+  'genre-2': 'artist/ad15b7f03325752d60db9e4d39c079ae',
+  'genre-144': 'artist/c8241e15efdefa9465c7b470643efb3b',
+  'genre-rapfrold': 'artist/b9c2f09d7fd9dc2fd0030048b897cdeb',
+  'genre-kpop': 'artist/89675729453893a91be35bde691050ff',
+  'genre-464': 'artist/056578a9c2007f69ce198c81875eca41',
+  'genre-85': 'artist/879015e713cc6ad6ffaeec154c027505',
+  'genre-466': 'artist/4970da41372f40bb2d85b71d41c359e8',
+  'genre-129': 'artist/4183bdf530dc33a0c3d82af440bb6f8d',
+  'genre-153': 'artist/973c19d3b87d4f253c0df8f1808f3705',
+  'genre-84': 'artist/97b9a6e85e0efc1e6a991a033a1e25bf',
+  'genre-disney': 'playlist/920cc80711a7b819623ac29f98bf9a65',
+  'genre-films': 'playlist/5a9f1675b32224454f440f2c16aa2442',
+  'genre-gaming': 'cover/a40e91c5283a5bde6a567a820a6b0467',
+  'genre-soiree': 'playlist/eff7ffa170b61a6df1d4e9242e7980dd',
+  'genre-love': 'playlist/696a965dafbd6816c0517eafb674a8f5',
+  'genre-tiktok': 'playlist/4197aaf7b6dad00450439bbb1f5771a9',
+  'decade-1470022445': 'playlist/a6c90564396ad359fd080095d10f0bae',
+  'decade-867825522': 'playlist/9103f288c270025230263354f24bfd0d',
+  'decade-878989033': 'playlist/2a49b51da3274d054f112cf06de50ffe',
+  'decade-248297032': 'playlist/3e4cdc7e18c4ac1163bc7247f151731c',
+  'decade-14917741483': 'playlist/7b49d2e7feeb3c90a458707703e2f7cb',
+  'decade-13650084141': 'playlist/7b3bc79a4f45a3962669c03660ccb7f3',
+};
+
 const GENRES = [
   { label: 'Le top du moment', id: 0, q: ['hits'], re: /hit/i },
   // Rap séparé en deux : beaucoup de joueurs ne veulent que du rap français
@@ -186,7 +222,8 @@ const mapDz = (t, fallbackCover) => ({
   cover: (t.album && (t.album.cover_big || t.album.cover_medium)) || fallbackCover || null,
 });
 const Presets = {
-  covers: {},
+  // pochettes des packs livrées avec le site : affichage instantané, sans interroger Deezer à chaque visite
+  covers: Object.fromEntries(Object.entries(PACK_COVERS).map(([k, v]) => [k, 'https://cdn-images.dzcdn.net/images/' + v + '/500x500-000000-80-0-0.jpg'])),
   async daily() {
     const name = dailyArtist();
     const r = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(name) + '&limit=1');
@@ -357,45 +394,32 @@ const Presets = {
     }
     return out.slice(0, 300);
   },
-  // pochettes des cartes, chargées après l'affichage de l'accueil
-  async fillCovers() {
+  // pochettes des cartes : celles des packs sont déjà connues ; seules celles qui changent chaque jour
+  // (le bracket du jour et le top du moment) sont demandées à Deezer, une seule fois par jour et par appareil
+  fillCovers() {
     const set = (key, url) => {
       if (!url) return;
       this.covers[key] = url;
-      document.querySelectorAll(`[data-cover-key="${key}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
+      document.querySelectorAll(`[data-cover-key="${key}"]`).forEach((im) => { if (im.src !== url) im.src = url; im.classList.add('on'); });
     };
-    try { const a = await this.daily(); set('daily', a.picture_xl); const n = document.getElementById('dailyName'); if (n) n.textContent = a.name; } catch {}
-    try {
-      const g = await Deezer.jsonp('https://api.deezer.com/genre');
-      // images de genre Deezer seulement pour ceux qui n'ont pas mieux (artiste ou playlist emblématique)
-      const custom = new Set(ALL_GENRES.filter((x) => x.coverArtist || x.coverPlaylist).map((x) => String(x.id)));
-      for (const x of g.data || []) if (x.id !== 0 && !custom.has(String(x.id))) set('genre-' + x.id, x.picture_big);
-    } catch {}
-    try {
-      const top = await Deezer.jsonp('https://api.deezer.com/chart/0/tracks?limit=1');
-      const t = top.data && top.data[0];
-      if (t && t.album) set('genre-0', t.album.cover_big);
-    } catch {}
-    await Promise.all(ALL_GENRES.filter((x) => (x.chart === false || x.coverPlaylist) && !x.coverArtist).map(async (g) => {
+    const showName = (n) => { const el = document.getElementById('dailyName'); if (el && n) el.textContent = n; };
+    for (const [k, url] of Object.entries(this.covers)) set(k, url);
+    const today = new Date().toISOString().slice(0, 10);
+    const c = store.get('sc-covers-day');
+    if (c && c.day === today) { set('daily', c.daily); set('genre-0', c.top); showName(c.name); return; }
+    if (this.fetching) return;
+    this.fetching = true;
+    (async () => {
+      const out = { day: today };
+      try { const a = await this.daily(); out.daily = a.picture_xl; out.name = a.name; set('daily', out.daily); showName(a.name); } catch {}
       try {
-        if (g.cover) {
-          // pochette d'un son emblématique (ex. le thème de Super Mario pour les jeux vidéo)
-          const t = await Deezer.jsonp('https://api.deezer.com/search/track?q=' + encodeURIComponent(g.cover) + '&limit=1');
-          if (t.data && t.data[0]) set('genre-' + g.id, t.data[0].album.cover_big);
-          return;
-        }
-        const r = await Deezer.jsonp('https://api.deezer.com/search/playlist?q=' + encodeURIComponent(g.q[0]) + '&limit=30');
-        const pl = (r.data || []).find((x) => /deezer/i.test((x.user && x.user.name) || '') && g.re.test(x.title) && !(g.not && g.not.test(x.title)));
-        if (pl) set('genre-' + g.id, pl.picture_big);
+        const top = await Deezer.jsonp('https://api.deezer.com/chart/0/tracks?limit=1');
+        const t = top.data && top.data[0];
+        if (t && t.album) { out.top = t.album.cover_big; set('genre-0', out.top); }
       } catch {}
-    }));
-    // chaque genre illustré par un artiste emblématique
-    await Promise.all(ALL_GENRES.filter((x) => x.coverArtist).map(async (g) => {
-      try { const a = await Deezer.jsonp('https://api.deezer.com/search/artist?q=' + encodeURIComponent(g.coverArtist) + '&limit=1'); set('genre-' + g.id, a.data && a.data[0] && a.data[0].picture_big); } catch {}
-    }));
-    await Promise.all(DECADES.map(async (d) => {
-      try { const p = await Deezer.jsonp('https://api.deezer.com/playlist/' + d.id + '?limit=1'); set('decade-' + d.id, p.picture_big); } catch {}
-    }));
+      if (out.daily) store.set('sc-covers-day', out);
+      this.fetching = false;
+    })();
   },
 };
 
@@ -650,9 +674,31 @@ socket.on('connect', async () => {
   if (!S) render();
 });
 socket.on('disconnect', () => toast('Connexion perdue, reconnexion en cours', 'error'));
+// Pochettes préchargées dès que le serveur les annonce : elles s'affichent instantanément ensuite
+const ImgCache = {
+  seen: new Set(),
+  keep: [],
+  scan(o, depth = 0) {
+    if (!o || depth > 5) return;
+    if (Array.isArray(o)) { for (const x of o) this.scan(x, depth + 1); return; }
+    if (typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      if (k === 'cover' && typeof v === 'string' && v && !this.seen.has(v)) {
+        this.seen.add(v);
+        const im = new Image();
+        im.decoding = 'async';
+        im.src = v;
+        this.keep.push(im);
+        if (this.keep.length > 400) this.keep.splice(0, 100);
+      } else if (v && typeof v === 'object') this.scan(v, depth + 1);
+    }
+  },
+};
+
 socket.on('state', (st) => {
   const prevPhase = S && S.phase;
   S = st;
+  ImgCache.scan(st);
   if (st.notice) toast(st.notice.text, st.notice.type);
   if (prevPhase !== st.phase) {
     L.sig = null;
