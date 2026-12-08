@@ -627,3 +627,9 @@ img { -webkit-user-drag: none; user-drag: none; }
 .pack-sheet .pcards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .pack-sheet .pcards { align-items: start; }
 html, body { touch-action: manipulation; }
+
+/* ---------- Pied de page de l'accueil (liens vers les pages de présentation) ---------- */
+.site-foot { padding: 28px 20px 36px; text-align: center; font-size: 14px; }
+.site-foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; }
+.site-foot a { color: var(--dim); text-decoration: none; }
+.site-foot a:hover { color: var(--white); text-decoration: underline; }

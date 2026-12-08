@@ -622,6 +622,12 @@ const Timeline = {
 
 // ---------- Connexion / session ----------
 const urlRoom = new URLSearchParams(location.search).get('r');
+// Lien direct vers un jeu depuis les pages de présentation : /?jeu=qui
+const urlGame = new URLSearchParams(location.search).get('jeu');
+if (['tournoi', 'qui', 'aveugle'].includes(urlGame)) {
+  L.homeMode = urlGame;
+  history.replaceState(null, '', '/');
+}
 
 socket.on('connect', async () => {
   const sess = store.get('sc-session');
@@ -646,6 +652,7 @@ socket.on('state', (st) => {
 });
 
 function render() {
+  document.getElementById('siteFoot')?.classList.toggle('hidden', !!S);
   if (!S) return renderHome();
   if (S.phase === 'lobby') return renderLobby();
   if (S.phase === 'preparing') return renderPrep();

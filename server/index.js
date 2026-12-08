@@ -19,6 +19,7 @@ app.get('/sante', (req, res) => res.type('text').send('ok'));
 // Pas de cache long pour le site (sinon les joueurs gardent l'ancienne version après une mise à jour) ;
 // seules les polices, qui ne changent jamais, sont gardées longtemps.
 app.use(express.static(path.join(__dirname, '..', 'public'), {
+  extensions: ['html'], // /tournoi-de-playlists sert tournoi-de-playlists.html
   setHeaders(res, file) {
     res.set('Cache-Control', /\/fonts\//.test(file.replace(/\\/g, '/')) ? 'public, max-age=31536000, immutable' : 'no-cache');
   },

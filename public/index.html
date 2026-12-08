@@ -3,12 +3,25 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>HitVersus · le tournoi de vos playlists</title>
-  <meta name="description" content="Collez vos playlists Spotify ou Deezer, tout est mélangé, et vous votez jusqu'au dernier son debout." />
+  <title>HitVersus · jeux musicaux entre amis : le tournoi de vos playlists</title>
+  <meta name="description" content="Collez vos playlists Spotify ou Deezer, tout se mélange et vous votez jusqu'au dernier son debout. Jeux musicaux gratuits en ligne, entre amis ou en solo." />
+  <link rel="canonical" href="https://hitversus.com/" />
   <meta name="theme-color" content="#000000" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="HitVersus" />
+  <meta property="og:locale" content="fr_FR" />
+  <meta property="og:title" content="HitVersus · le tournoi de vos playlists" />
+  <meta property="og:description" content="Vos playlists s'affrontent. Votez entre potes jusqu'au dernier son debout." />
+  <meta property="og:url" content="https://hitversus.com/" />
+  <meta property="og:image" content="https://hitversus.com/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"HitVersus","url":"https://hitversus.com/","applicationCategory":"GameApplication","operatingSystem":"Navigateur web","inLanguage":"fr","description":"Jeux musicaux en ligne entre amis : tournoi de playlists Spotify et Deezer, C'est le son de qui ?, classement à l'aveugle.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
   <link rel="preload" href="fonts/bricolage-grotesque-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='black'/><circle cx='50' cy='50' r='26' fill='white'/></svg>" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 </head>
 <body>
   <div class="backdrop" aria-hidden="true">
@@ -26,6 +39,14 @@
     </label>
   </header>
   <main id="app"></main>
+  <footer class="site-foot" id="siteFoot">
+    <nav aria-label="Les jeux">
+      <a href="/tournoi-de-playlists">Tournoi de playlists</a>
+      <a href="/c-est-le-son-de-qui">C'est le son de qui ?</a>
+      <a href="/classement-a-l-aveugle">Classement à l'aveugle</a>
+      <a href="/comment-ajouter-sa-playlist">Ajouter sa playlist</a>
+    </nav>
+  </footer>
   <div id="toast" class="toast" role="status"></div>
   <div id="unlock" class="unlock hidden"><button class="pill">Activer le son</button></div>
   <script src="/socket.io/socket.io.js"></script>
