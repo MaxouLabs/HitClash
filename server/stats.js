@@ -25,17 +25,14 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS events (ts INTEGER, type TEXT);
   CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
-  -- chaque son, toutes parties confondues : combien de fois il est passé, qualifié, ses votes, ses titres
-  CREATE TABLE IF NOT EXISTS songs (
+  CREATE TABLE IF NOT EXISTS admin_sessions (hash TEXT PRIMARY KEY, expires INTEGER);
+  -- classement des sons : à chaque tournoi terminé, les 16 sons du tableau final et leur place
+  CREATE TABLE IF NOT EXISTS song_ranks (
     id TEXT PRIMARY KEY, title TEXT, artist TEXT, cover TEXT,
-    matches INTEGER DEFAULT 0, qualified INTEGER DEFAULT 0, picks INTEGER DEFAULT 0, voters INTEGER DEFAULT 0,
-    duels INTEGER DEFAULT 0, duel_wins INTEGER DEFAULT 0, titles INTEGER DEFAULT 0, last INTEGER
+    games INTEGER DEFAULT 0, rank_sum INTEGER DEFAULT 0, titles INTEGER DEFAULT 0, top4 INTEGER DEFAULT 0, last INTEGER
   );
-  -- chaque vote, pour des statistiques plus fines plus tard (manche, place au podium…)
-  CREATE TABLE IF NOT EXISTS votes (
-    ts INTEGER, game INTEGER, stage TEXT, song TEXT, picked INTEGER, rank INTEGER, players INTEGER
-  );
-  CREATE INDEX IF NOT EXISTS votes_song ON votes(song);
+  DROP TABLE IF EXISTS songs;
+  DROP TABLE IF EXISTS votes;
 `);
 
 const now = () => Date.now();
@@ -62,13 +59,10 @@ const q = {
   start: db.prepare('INSERT INTO games (room, mode, started, players, solo, pack, sources, songs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
   end: db.prepare('UPDATE games SET ended = ?, winner = ?, winner_artist = ? WHERE id = ? AND ended IS NULL'),
   abort: db.prepare('UPDATE games SET aborted = 1 WHERE id = ? AND ended IS NULL'),
-  songUp: db.prepare(`INSERT INTO songs (id, title, artist, cover, matches, qualified, picks, voters, duels, duel_wins, last)
-    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET matches = matches + 1, qualified = qualified + excluded.qualified, picks = picks + excluded.picks,
-      voters = voters + excluded.voters, duels = duels + excluded.duels, duel_wins = duel_wins + excluded.duel_wins,
-      last = excluded.last, cover = COALESCE(excluded.cover, cover)`),
-  songTitle: db.prepare('UPDATE songs SET titles = titles + 1 WHERE id = ?'),
-  vote: db.prepare('INSERT INTO votes (ts, game, stage, song, picked, rank, players) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  rankUp: db.prepare(`INSERT INTO song_ranks (id, title, artist, cover, games, rank_sum, titles, top4, last)
+    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET games = games + 1, rank_sum = rank_sum + excluded.rank_sum, titles = titles + excluded.titles,
+      top4 = top4 + excluded.top4, last = excluded.last, title = excluded.title, artist = excluded.artist, cover = COALESCE(excluded.cover, cover)`),
   getSetting: db.prepare('SELECT value FROM settings WHERE key = ?'),
   setSetting: db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
 };
@@ -81,41 +75,8 @@ const visit = safe((ip) => q.visit.run(day(), visitorId(ip)));
 const event = safe((type) => q.event.run(now(), type));
 
 // Appelé à chaque mise à jour d'un salon : repère le début et la fin des parties
-// Résultat d'une manche du tournoi : chaque son, chaque vote
-function recordMatch(room, st) {
-  const m = room.match;
-  const tag = m.id + (m.tiebreak ? 't' : '');
-  if (st.lastMatch === tag) return;
-  st.lastMatch = tag;
-  const t = now();
-  const players = [...room.players.values()].filter((p) => p.connected);
-  const voters = Object.keys(m.votes || {}).filter((pid) => room.players.get(pid)?.connected);
-  const duel = room.stage === 'duel';
-  const stage = m.special || (m.podium ? 'podium' : duel ? 'duel' : m.keys.length <= 4 ? 'carre' : 'poule');
-  db.exec('BEGIN');
-  try {
-    for (const k of m.keys) {
-      const song = room.pool.get(k);
-      if (!song) continue;
-      const id = songId(song);
-      let picks = 0;
-      voters.forEach((pid) => {
-        const arr = m.votes[pid] || [];
-        const r = arr.indexOf(k);
-        if (r >= 0) picks++;
-        q.vote.run(t, st.id, stage, id, r >= 0 ? 1 : 0, m.podium && r >= 0 ? r + 1 : null, players.length);
-      });
-      const won = (m.winners || []).includes(k) ? 1 : 0;
-      q.songUp.run(id, String(song.title || '').slice(0, 200), String(song.artist || '').slice(0, 200), song.cover || null,
-        won, picks, voters.length, duel ? 1 : 0, duel ? won : 0, t);
-    }
-    db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
-}
-
 const track = safe((room) => {
   const st = room._stat || (room._stat = { phase: room.phase, id: null });
-  if (room.phase === 'playing' && (room.mode || 'tournoi') === 'tournoi' && room.match && room.match.status === 'result' && room.pool && st.id) recordMatch(room, st);
   if (st.phase === room.phase) return;
   const prev = st.phase;
   st.phase = room.phase;
@@ -131,7 +92,15 @@ const track = safe((room) => {
     let title = null, artist = null;
     if (room.mode === 'tournoi' && room.champion && room.pool) {
       const w = room.pool.get(room.champion);
-      if (w) { title = String(w.title || '').slice(0, 200); artist = String(w.artist || '').slice(0, 200); q.songTitle.run(songId(w)); }
+      if (w) { title = String(w.title || '').slice(0, 200); artist = String(w.artist || '').slice(0, 200); }
+      // les 16 du tableau final, avec leur place : sert au classement moyen de toutes les parties
+      const t = now();
+      room.finalRanking().forEach(({ k }, i) => {
+        const song = room.pool.get(k);
+        if (!song) return;
+        q.rankUp.run(songId(song), String(song.title || '').slice(0, 200), String(song.artist || '').slice(0, 200), song.cover || null,
+          i + 1, i === 0 ? 1 : 0, i < 4 ? 1 : 0, t);
+      });
     }
     q.end.run(now(), title, artist, st.id);
     st.id = null;
@@ -143,6 +112,11 @@ const track = safe((room) => {
 
 // Salon supprimé en pleine partie (tout le monde est parti)
 const roomGone = safe((room) => { if (room._stat && room._stat.id) q.abort.run(room._stat.id); });
+
+// sessions admin : gardées en base, pour rester connecté même après une mise à jour du serveur
+const sessionAdd = safe((hash, expires) => db.prepare('INSERT OR REPLACE INTO admin_sessions (hash, expires) VALUES (?, ?)').run(hash, expires));
+const sessionValid = safe((hash) => { const r = db.prepare('SELECT expires FROM admin_sessions WHERE hash = ?').get(hash); return !!r && r.expires > now(); });
+const sessionDel = safe((hash) => db.prepare('DELETE FROM admin_sessions WHERE hash = ?').run(hash));
 
 const getSetting = safe((k) => { const r = q.getSetting.get(k); return r ? r.value : null; });
 const setSetting = safe((k, v) => q.setSetting.run(k, v));
@@ -181,13 +155,12 @@ const summary = safe(() => {
     packs: db.prepare("SELECT COALESCE(pack, 'Playlists des joueurs') AS pack, COUNT(*) n FROM games WHERE started >= ? GROUP BY pack ORDER BY n DESC LIMIT 15").all(since.mois),
     gagnants: db.prepare('SELECT winner, winner_artist AS artiste, COUNT(*) n FROM games WHERE winner IS NOT NULL AND started >= ? GROUP BY winner, winner_artist ORDER BY n DESC LIMIT 15').all(since.mois),
     joueurs: db.prepare('SELECT players, COUNT(*) n FROM games WHERE started >= ? GROUP BY players ORDER BY players').all(since.mois),
-    sons: db.prepare(`SELECT title, artist, matches, qualified, picks, voters, duels, duel_wins, titles,
-        ROUND(100.0 * qualified / matches) AS taux, ROUND(100.0 * picks / MAX(voters, 1)) AS choix
-      FROM songs WHERE matches >= 1 ORDER BY titles DESC, qualified DESC, picks DESC LIMIT 30`).all(),
-    sonsTotal: count('SELECT COUNT(*) n FROM songs'),
-    votesTotal: count('SELECT COUNT(*) n FROM votes WHERE picked = 1'),
+    sons: db.prepare(`SELECT title, artist, games, titles, top4, ROUND(1.0 * rank_sum / games, 1) AS moyenne
+      FROM song_ranks ORDER BY (games >= 2) DESC, 1.0 * rank_sum / games ASC, games DESC LIMIT 50`).all(),
+    sonsTotal: count('SELECT COUNT(*) n FROM song_ranks'),
+    tournois: count("SELECT COUNT(*) n FROM games WHERE mode = 'tournoi' AND winner IS NOT NULL"),
     dernieres: db.prepare('SELECT room, mode, started, ended, aborted, players, solo, pack, sources, songs, winner, winner_artist FROM games ORDER BY id DESC LIMIT 40').all(),
   };
 });
 
-module.exports = { visit, event, track, roomGone, summary, getSetting, setSetting };
+module.exports = { visit, event, track, roomGone, summary, getSetting, setSetting, sessionAdd, sessionValid, sessionDel };

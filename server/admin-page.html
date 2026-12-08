@@ -62,16 +62,7 @@
   </style>
 </head>
 <body>
-  <section id="login" class="login hidden">
-    <h1>Admin</h1>
-    <form id="loginForm">
-      <input class="field" id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" />
-    </form>
-    <p class="err" id="loginErr"></p>
-    <button class="btn" form="loginForm" type="submit">Se connecter</button>
-  </section>
-
-  <div id="dash" class="hidden">
+  <div id="dash">
     <header>
       <a class="logo" href="/">hitversus<small>admin</small></a>
       <div><span class="muted" id="updated"></span> <button class="btn ghost" id="logout">Se déconnecter</button></div>
@@ -101,20 +92,13 @@
         <div><h2>Joueurs par partie (30 jours)</h2><div class="scroll"><table id="players"></table></div></div>
       </div>
 
-      <h2>Les sons, toutes parties confondues</h2>
+      <h2>Classement moyen des sons (tableau final, toutes parties)</h2>
       <p class="legend" id="songsInfo"></p>
       <div class="scroll"><table id="songs"></table></div>
 
       <h2>Dernières parties</h2>
       <div class="scroll"><table id="recent"></table></div>
 
-      <h2>Changer le mot de passe</h2>
-      <form class="pw" id="pwForm">
-        <input class="field" id="pwCur" type="password" autocomplete="current-password" placeholder="Mot de passe actuel" aria-label="Mot de passe actuel" />
-        <input class="field" id="pwNew" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe (12 caractères min.)" aria-label="Nouveau mot de passe" />
-        <p class="err" id="pwMsg"></p>
-        <div><button class="btn" type="submit">Changer le mot de passe</button></div>
-      </form>
       <p class="muted" style="margin-top:30px">Serveur : <span id="srv"></span></p>
     </main>
   </div>
@@ -136,16 +120,11 @@ async function api(url, body) {
   return { status: r.status, ...j };
 }
 
-function show(which) {
-  $('login').classList.toggle('hidden', which !== 'login');
-  $('dash').classList.toggle('hidden', which !== 'dash');
-}
 
 async function load() {
   const d = await api('/api/admin/stats');
-  if (d.status === 401) { clearInterval(timer); show('login'); $('pw').focus(); return; }
+  if (d.status === 401 || d.status === 404) { clearInterval(timer); location.reload(); return; }
   data = d;
-  show('dash');
   render();
 }
 
@@ -186,10 +165,10 @@ function render() {
   table('modes', [['Jeu'], ['Parties', 'num']], (d.modes || []).map((r) => [h(MODE[r.mode] || r.mode), fmt(r.n)]), 'Pas encore de parties.');
   table('players', [['Joueurs'], ['Parties', 'num']], (d.joueurs || []).map((r) => [r.players === 1 ? '1 (seul)' : r.players, fmt(r.n)]), 'Pas encore de parties.');
 
-  $('songsInfo').textContent = `${fmt(d.sonsTotal)} sons différents joués, ${fmt(d.votesTotal)} votes enregistrés. « Qualifié » : part des manches où le son est passé ; « Choisi » : part des votants qui l'ont choisi.`;
-  table('songs', [['Son'], ['Artiste'], ['Tournois gagnés', 'num'], ['Manches', 'num'], ['Qualifié', 'num'], ['Choisi', 'num'], ['Duels gagnés', 'num']],
-    (d.sons || []).map((r) => [h(r.title), h(r.artist), fmt(r.titles), fmt(r.matches), r.taux + ' %', r.voters ? r.choix + ' %' : '—', r.duels ? `${r.duel_wins}/${r.duels}` : '—']),
-    'Pas encore de votes enregistrés.');
+  $('songsInfo').textContent = `À chaque tournoi terminé, on garde les 16 sons du tableau final et leur place. ${fmt(d.tournois)} tournoi${d.tournois > 1 ? 's' : ''} terminé${d.tournois > 1 ? 's' : ''}, ${fmt(d.sonsTotal)} sons classés. Les sons vus dans au moins 2 tournois passent en premier.`;
+  table('songs', [['#', 'num'], ['Son'], ['Artiste'], ['Place moyenne', 'num'], ['Tournois', 'num'], ['Victoires', 'num'], ['Top 4', 'num']],
+    (d.sons || []).map((r, i) => [i + 1, h(r.title), h(r.artist), String(r.moyenne).replace('.', ','), fmt(r.games), fmt(r.titles), fmt(r.top4)]),
+    'Pas encore de tournoi terminé.');
 
   table('recent', [['Début'], ['Jeu'], ['Joueurs', 'num'], ['Sons', 'num'], ['Pack / sources'], ['Résultat']],
     (d.dernieres || []).map((r) => [when(r.started), h(MODE[r.mode] || r.mode), r.players + (r.solo ? ' (solo)' : ''), r.songs ?? '—',
@@ -209,23 +188,9 @@ $('period').onclick = (e) => {
   if (data) render();
 };
 
-$('loginForm').onsubmit = async (e) => {
-  e.preventDefault();
-  $('loginErr').textContent = '';
-  const r = await api('/api/admin/login', { password: $('pw').value });
-  if (!r.ok) { $('loginErr').textContent = r.error || 'Connexion impossible'; return; }
-  $('pw').value = '';
-  start();
-};
-
-$('logout').onclick = async () => { await api('/api/admin/logout', {}); clearInterval(timer); show('login'); };
-
-$('pwForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const r = await api('/api/admin/password', { current: $('pwCur').value, next: $('pwNew').value });
-  $('pwMsg').style.color = r.ok ? 'var(--win)' : '';
-  $('pwMsg').textContent = r.ok ? 'Mot de passe changé. Reconnecte-toi avec le nouveau.' : (r.error || 'Erreur');
-  if (r.ok) { $('pwCur').value = ''; $('pwNew').value = ''; setTimeout(() => { clearInterval(timer); show('login'); }, 1500); }
+$('logout').onclick = async () => {
+  if (!confirm('Se déconnecter de cet appareil ? Il faudra rouvrir ton lien secret pour revenir.')) return;
+  await api('/api/admin/logout', {}); location.href = '/';
 };
 
 function start() { load(); clearInterval(timer); timer = setInterval(load, 10000); }

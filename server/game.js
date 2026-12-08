@@ -720,6 +720,15 @@ class Room {
     return [A[0], B[1], C[0], D[1], B[0], A[1], D[0], C[1]];
   }
 
+  // Les 16 sons du tableau final, du vainqueur au 16e (même ordre que l'écran de fin)
+  finalRanking() {
+    const stats = this.songStats || new Map();
+    return [...this.pool.keys()]
+      .map((k) => ({ k, s: stats.get(k) || { reached: 0, votes: 0, last: 0 } }))
+      .sort((a, b) => (b.k === this.champion) - (a.k === this.champion) || b.s.reached - a.s.reached || b.s.last - a.s.last || b.s.votes - a.s.votes)
+      .slice(0, 16);
+  }
+
   finish(key) {
     this.champion = key;
     for (const o of this.pool.get(key).owners) {
@@ -837,11 +846,7 @@ class Room {
         .map((p) => ({ id: p.id, name: p.name, color: p.color, score: p.score }))
         .sort((a, b) => b.score - a.score);
       // Classement final : le vainqueur, puis jusqu'où chaque son est allé et combien de votes il a eus
-      const stats = this.songStats || new Map();
-      const ranked = [...this.pool.keys()]
-        .map((k) => ({ k, s: stats.get(k) || { reached: 0, votes: 0, last: 0 } }))
-        .sort((a, b) => (b.k === this.champion) - (a.k === this.champion) || b.s.reached - a.s.reached || b.s.last - a.s.last || b.s.votes - a.s.votes);
-      st.reveal = ranked.slice(0, 16).map(({ k, s }, i) => ({ ...this.song(k), rank: i + 1, votes: s.votes, owners: this.pool.get(k).owners }));
+      st.reveal = this.finalRanking().map(({ k, s }, i) => ({ ...this.song(k), rank: i + 1, votes: s.votes, owners: this.pool.get(k).owners }));
       st.stats = { poolSize: this.pool.size };
     }
     return st;
