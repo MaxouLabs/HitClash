@@ -55,8 +55,8 @@ const { checkGuess } = require('../server/modes');
       const r = await call(c.s, 'sGuess', { id, text: title });
       if (r.result !== 'ok') fail('bonne réponse refusée : ' + title + ' ' + JSON.stringify(r));
       else expected[c.st.you] = (expected[c.st.you] || 0) + r.pts;
-      const base = Math.max(1, 12 - 2 * sec);
-      if (r.pts !== base && r.pts !== base + 1) fail(`points faux : ${r.pts} pour ${sec} s`);
+      const base = Math.max(2, 22 - 2 * sec);
+      if (r.pts !== base && r.pts !== base + 2) fail(`points faux : ${r.pts} pour ${sec} s`);
     }
   }
   const s0 = clients[0].st;

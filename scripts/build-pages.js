@@ -115,7 +115,7 @@ const PAGES = [
     lede: "Le défi de TikTok, en vrai jeu : un son passe pendant une seule seconde, et tu tapes son titre. Pas d'idée ? Rallonge d'une seconde, mais ça te coûte des points.",
     cta: { label: 'Jouer à « 1 seconde »', href: '/?jeu=seconde' },
     faq: [
-      ['Comment marchent les points ?', "Trouver le son en 1 seconde rapporte 10 points. Chaque seconde ajoutée en enlève 2 : 8 points à 2 secondes, 6 à 3 secondes, 4 à 4 secondes, 2 à 5 secondes, puis 1 point. À plusieurs, le premier qui trouve gagne 1 point de plus."],
+      ['Comment marchent les points ?', "Trouver le son en 1 seconde rapporte 20 points. Chaque seconde ajoutée en enlève 2 : 18 points à 2 secondes, 16 à 3 secondes, et ainsi de suite jusqu'à 2 points à 10 secondes, le maximum. À plusieurs, le premier qui trouve gagne 2 points de plus."],
       ['Faut-il écrire le titre parfaitement ?', "Non. Les petites fautes, les majuscules, les accents et les mentions comme « feat. » ou « Remastered » ne comptent pas. Si tu tapes l'artiste au lieu du titre, le jeu te le signale."],
       ['Combien de temps dure une partie ?', 'Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé ou passé. Une partie de 10 sons dure environ 3 minutes.'],
       ['Avec quels sons peut-on jouer ?', "Un thème du jour différent chaque jour, des packs par genre ou par décennie (Rap FR, Années 2000, Disney…), ou vos propres playlists Spotify et Deezer, ou vos artistes préférés."],
@@ -474,7 +474,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
 - [Tournoi de playlists](${SITE}/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
 - [C'est le son de qui ?](${SITE}/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
 - [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
-- [1 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (10 points à 1 s, 8 à 2 s, 6 à 3 s…).
+- [1 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (20 points à 1 s, 18 à 2 s, 16 à 3 s… jusqu'à 10 s).
 
 ## Tournois tout prêts
 

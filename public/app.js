@@ -878,7 +878,7 @@ function renderHome() {
     ${L.homeMode === 'seconde' ? `
     <div class="steps sec-steps">
       <div><b>1 s</b><p>Le son passe pendant une seconde. Tape son titre, les petites fautes sont acceptées.</p></div>
-      <div><b>+1</b><p>Pas d'idée ? Rallonge d'une seconde. 10 points à 1 s, 8 à 2 s, 6 à 3 s… Le premier qui trouve gagne 1 point de plus.</p></div>
+      <div><b>+1</b><p>Pas d'idée ? Rallonge d'une seconde, jusqu'à 10. 20 points à 1 s, puis 2 de moins par seconde ajoutée. Le premier qui trouve gagne 2 points de plus.</p></div>
       <div><b>20 s</b><p>Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé. Seul ou jusqu'à 4.</p></div>
     </div>` : ''}
     <button class="daily" data-kind="${theme.kind}" data-id="${theme.id}">

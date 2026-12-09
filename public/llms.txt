@@ -7,7 +7,7 @@
 - [Tournoi de playlists](https://hitversus.com/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
 - [C'est le son de qui ?](https://hitversus.com/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
 - [Classement à l'aveugle](https://hitversus.com/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
-- [1 seconde](https://hitversus.com/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (10 points à 1 s, 8 à 2 s, 6 à 3 s…).
+- [1 seconde](https://hitversus.com/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (20 points à 1 s, 18 à 2 s, 16 à 3 s… jusqu'à 10 s).
 
 ## Tournois tout prêts
 

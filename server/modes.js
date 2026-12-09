@@ -7,9 +7,9 @@ const LISTEN_MS = 25000 * F; // « C'est le son de qui ? » : temps pour répond
 const WHO_RESULT_MS = 5500 * F;
 const PLACE_MS = 30000 * F; // classement à l'aveugle : temps pour placer un son
 const PLACE_PAUSE_MS = 1400 * F; // petit temps pour voir où le son a atterri
-const SEC_COUNTDOWN_MS = 1800 * F; // « 1 seconde » : petit décompte avant l'extrait
+const SEC_COUNTDOWN_MS = 0; // « 1 seconde » : l'extrait part tout de suite, sans décompte
 const SEC_ROUND_MS = 20000 * F; // temps maximum pour trouver un son
-const SEC_REVEAL_MS = 4500 * F; // réponse affichée avant le son suivant
+const SEC_REVEAL_MS = 3000 * F; // réponse affichée avant le son suivant (court : ça s'enchaîne)
 const SEC_MAX = 10; // on peut rallonger l'extrait jusqu'à 10 secondes
 
 // Prépare des sons (extraits audio + pochettes) et les range dans le pool de la partie
@@ -420,7 +420,8 @@ function checkGuess(guess, song) {
   if (a && (g === a || lev(nospace(g), nospace(a)) <= 1)) return 'artist';
   return null;
 }
-const secPoints = (sec) => Math.max(1, 12 - 2 * sec); // 1 s = 10, 2 s = 8, 3 s = 6, 4 s = 4, 5 s = 2, ensuite 1
+const secPoints = (sec) => Math.max(2, 22 - 2 * sec); // 1 s = 20, 2 s = 18… 10 s = 2 : chaque seconde ajoutée coûte 2 points
+const SEC_FIRST_BONUS = 2; // à plusieurs, le premier qui trouve
 
 class SecondRoom extends Room {
   constructor(code, opts, emit) {
@@ -519,7 +520,6 @@ class SecondRoom extends Room {
   guessSecond(pid, text) {
     const me = this.playerOf(pid);
     if (me.found || me.passed) return { result: me.found ? 'ok' : null };
-    if (Date.now() < this.sr.starts) throw new Error('Attends le son !');
     const t = String(text || '').slice(0, 80);
     if (!t.trim()) return { result: null };
     me.tries++;
@@ -528,8 +528,8 @@ class SecondRoom extends Room {
       me.found = true;
       me.at = Date.now() - this.sr.starts;
       me.pts = secPoints(me.sec);
-      // premier à trouver (à plusieurs) : +1
-      if (!this.sr.firstId && Object.keys(this.sr.players).length > 1) { this.sr.firstId = pid; me.pts += 1; }
+      // premier à trouver (à plusieurs) : petit bonus
+      if (!this.sr.firstId && Object.keys(this.sr.players).length > 1) { this.sr.firstId = pid; me.pts += SEC_FIRST_BONUS; }
       const p = this.players.get(pid);
       if (p) p.score += me.pts;
       this.checkRoundDone();
@@ -554,7 +554,7 @@ class SecondRoom extends Room {
     const waiting = Object.entries(r.players).filter(([id, x]) => this.players.get(id)?.connected && !x.found && !x.passed);
     if (!waiting.length) {
       clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.revealRound(), 700 * F);
+      this.timer = setTimeout(() => this.revealRound(), 400 * F);
     }
   }
 

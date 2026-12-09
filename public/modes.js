@@ -315,14 +315,56 @@ const Snip = {
   },
 };
 
+// barre de l'extrait : 10 cases (une par seconde), la lecture avance sur les cases débloquées
 function secProgress(f, sec, done) {
-  const el = document.getElementById('secRing');
+  const el = document.getElementById('secStrip');
   if (!el) return;
-  el.style.setProperty('--p', f);
+  const max = Number(el.dataset.max) || 10;
+  el.style.setProperty('--p', done ? 0 : (f * sec) / max);
   el.classList.toggle('on', !done);
 }
 
-const secPts = (sec) => Math.max(1, 12 - 2 * sec);
+const secPts = (sec) => Math.max(2, 22 - 2 * sec);
+
+// petits sons de jeu, fabriqués à la volée (rien à télécharger)
+const Sfx = {
+  ctx: null,
+  get() {
+    try {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch { return null; }
+    return this.ctx;
+  },
+  tone(freq, start, dur, type, gain, slideTo) {
+    const c = this.get();
+    if (!c) return;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    const t = c.currentTime + start;
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    const v = Math.max(0.0001, gain * (typeof volume === 'number' ? volume : 0.8));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  },
+  ok() { this.tone(784, 0, 0.14, 'triangle', 0.22); this.tone(1175, 0.09, 0.26, 'triangle', 0.22); },
+  ko() { this.tone(220, 0, 0.2, 'square', 0.06, 140); },
+  close() { this.tone(523, 0, 0.12, 'triangle', 0.14); },
+};
+
+// éclair de couleur sur tout l'écran (rouge si faux, vert si juste)
+function secFlash(kind) {
+  const el = document.createElement('div');
+  el.className = 'sec-flash ' + kind;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 700);
+}
 
 function secPlayers(q, res) {
   const byId = Object.fromEntries(q.players.map((x) => [x.id, x]));
@@ -356,7 +398,7 @@ function renderSecond() {
       <div class="sec-reveal">
         <img class="sec-cover" src="${img(q.song.cover)}" alt="" onerror="this.src='${PH}'" />
         <div>
-          <p class="dim">${me.found ? `Bien joué, trouvé en ${me.sec} s` : 'C’était'}</p>
+          <p class="dim">${me.found ? `Bien joué, trouvé en ${me.sec} s · +${me.pts} points` : 'C’était'}</p>
           <h1 class="big">${h(q.song.title)}</h1>
           <p class="artist">${h(q.song.artist)}</p>
           ${q.players.length > 1 ? secPlayers(q, true) : ''}
@@ -375,9 +417,13 @@ function renderSecond() {
       <div id="secBar"></div>
     </div>
     <div class="sec-main">
-      <button class="sec-ring" id="secRing" type="button" aria-label="Réécouter l'extrait">
+      <div class="sec-head">
         <span class="sec-num" id="secNum">${me.sec}<small>s</small></span>
-        <span class="sec-sub" id="secSub"></span>
+        <span class="sec-sub" id="secSub">vaut ${secPts(me.sec)} pts</span>
+      </div>
+      <button class="sec-strip" id="secStrip" data-max="${q.max}" type="button" aria-label="Réécouter l'extrait">
+        ${Array.from({ length: q.max }, (_, i) => `<span class="${i < me.sec ? 'on' : ''}"></span>`).join('')}
+        <i class="sec-head-play"></i>
       </button>
       <div class="sec-tools" id="secTools">
         <button class="pill ghost" id="secReplay" type="button">▶ Réécouter</button>
@@ -394,47 +440,64 @@ function renderSecond() {
   </section>`;
 
   const input = document.getElementById('secInput');
-  const fb = (txt, cls) => { const el = document.getElementById('secFb'); if (el) { el.textContent = txt; el.className = 'sec-fb ' + (cls || ''); } };
-  const replay = () => { const m = (S.sec && S.sec.me) || me; Snip.play(q.audio, q.offset, m.sec); };
-  document.getElementById('secRing').onclick = replay;
+  const form = document.getElementById('secForm');
+  const fb = (txt, cls) => {
+    const el = document.getElementById('secFb');
+    if (!el) return;
+    el.textContent = txt;
+    el.className = 'sec-fb ' + (cls || '');
+    void el.offsetWidth; // relance l'animation même si le message est le même
+    el.classList.add('pop');
+  };
+  const replay = () => { const m = (S.sec && S.sec.me) || me; Snip.play(q.audio, q.offset, m.sec); input.focus({ preventScroll: true }); };
+  document.getElementById('secStrip').onclick = replay;
   document.getElementById('secReplay').onclick = replay;
   document.getElementById('secMore').onclick = async () => {
     const r = await call('sExtend', { id: q.id });
     if (r.error) return toast(r.error, 'error');
     Snip.play(q.audio, q.offset, r.sec);
-    input.focus();
+    input.focus({ preventScroll: true });
   };
   document.getElementById('secPass').onclick = async () => {
     const r = await call('sPass', { id: q.id });
     if (r.error) toast(r.error, 'error');
   };
-  document.getElementById('secForm').onsubmit = async (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
+    Sfx.get(); // le son du jeu se débloque sur ce geste
     const r = await call('sGuess', { id: q.id, text });
     if (r.error) return fb(r.error, 'ko');
-    if (r.result === 'ok') { fb(`Trouvé ! +${r.pts} points`, 'ok'); return; }
-    input.select();
-    fb(r.result === 'close' ? 'Presque ! Vérifie l’orthographe.' : r.result === 'artist' ? 'C’est l’artiste ! Il faut le titre du son.' : 'Non, essaie encore.', r.result === 'close' || r.result === 'artist' ? 'close' : 'ko');
+    form.classList.remove('shake', 'good', 'near');
+    void form.offsetWidth;
+    if (r.result === 'ok') {
+      Sfx.ok();
+      secFlash('ok');
+      form.classList.add('good');
+      fb(`Trouvé ! +${r.pts} points`, 'ok');
+      return;
+    }
+    if (r.result === 'close') {
+      // presque : on garde le texte pour corriger l'orthographe
+      Sfx.close();
+      form.classList.add('near');
+      fb('Presque ! Vérifie l’orthographe.', 'close');
+      return;
+    }
+    // faux : le texte s'efface, petit bruit, ça tremble et ça rougit
+    Sfx.ko();
+    secFlash('ko');
+    form.classList.add('shake');
+    input.value = '';
+    fb(r.result === 'artist' ? 'C’est l’artiste ! Il faut le titre du son.' : 'Non, essaie encore.', r.result === 'artist' ? 'close' : 'ko');
   };
 
-  // décompte, puis l'extrait part tout seul
-  const startIn = q.startsInMs;
-  const startAt = Date.now() + startIn;
-  L.secStartAt = startAt;
+  // l'extrait part tout de suite, pas de décompte
+  L.secStartAt = 0;
   clearInterval(L.secCount);
-  const sub = document.getElementById('secSub');
-  const tickCount = () => {
-    const left = startAt - Date.now();
-    if (L.secStartAt !== startAt) return clearInterval(L.secCount);
-    if (left > 0) { if (sub) sub.textContent = `Prêt ? ${Math.ceil(left / 1000)}`; return; }
-    clearInterval(L.secCount);
-    secPatch(S.sec || q, (S.sec && S.sec.me) || me);
-    if (!me.found && !me.passed) Snip.play(q.audio, q.offset, ((S.sec && S.sec.me) || me).sec);
-  };
-  if (startIn > 0) { tickCount(); L.secCount = setInterval(tickCount, 100); } else tickCount();
-  document.getElementById('secBar').innerHTML = timeBar(q.endsMs, q.totalMs + q.startsInMs);
+  if (!me.found && !me.passed) Snip.play(q.audio, q.offset, me.sec);
+  document.getElementById('secBar').innerHTML = timeBar(q.endsMs, q.totalMs);
   if (Player.touch) input.focus({ preventScroll: true }); else input.focus();
   secPatch(q, me);
 }
@@ -442,18 +505,17 @@ function renderSecond() {
 // mise à jour sans redessiner (on garde ce qui est tapé dans la barre)
 function secPatch(q, me) {
   const done = me.found || me.passed;
-  const started = Date.now() >= (L.secStartAt || 0);
   const num = document.getElementById('secNum');
   if (num) num.innerHTML = `${me.sec}<small>s</small>`;
   const sub = document.getElementById('secSub');
-  if (sub && started) sub.textContent = me.found ? `+${me.pts} points` : me.passed ? 'Passé' : `vaut ${secPts(me.sec)} pts`;
+  if (sub) sub.textContent = me.found ? `+${me.pts} points` : me.passed ? 'Passé' : `vaut ${secPts(me.sec)} pts`;
+  const strip = document.getElementById('secStrip');
+  if (strip) [...strip.querySelectorAll('span')].forEach((x, i) => x.classList.toggle('on', i < me.sec));
   const more = document.getElementById('secMore');
   if (more) {
-    more.disabled = done || me.sec >= q.max || !started;
+    more.disabled = done || me.sec >= q.max;
     more.textContent = me.sec >= q.max ? 'Maximum' : `+1 s · ${secPts(me.sec + 1)} pts`;
   }
-  const rp = document.getElementById('secReplay');
-  if (rp) rp.disabled = !started;
   const form = document.getElementById('secForm');
   if (form) form.classList.toggle('hidden', done);
   const pass = document.getElementById('secPass');
