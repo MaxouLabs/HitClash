@@ -113,7 +113,9 @@ class WhoRoom extends Room {
     const owners = this.pool.get(key).owners;
     // le propriétaire a quitté la partie : personne ne pourrait trouver la bonne réponse
     if (owners.length && !owners.some((o) => this.players.has(o))) { this.qIndex++; return this.nextQuestion(); }
-    const voters = this.activePlayers().filter((p) => !owners.includes(p.id)).map((p) => p.id);
+    // tout le monde répond, même le propriétaire du son : il ne sait pas forcément que c'est le sien,
+    // et personne ne doit pouvoir le deviner en voyant qui ne répond pas
+    const voters = this.activePlayers().map((p) => p.id);
     if (!voters.length) { this.qIndex++; return this.nextQuestion(); }
     this.q = { id: Math.random().toString(36).slice(2, 9), key, owners, voters, guesses: {}, times: {}, status: 'listen', started: Date.now(), ends: Date.now() + LISTEN_MS };
     this.emit(this);
@@ -123,8 +125,8 @@ class WhoRoom extends Room {
   guess(pid, target) {
     const q = this.q;
     if (!q || q.status !== 'listen') throw new Error('Trop tard');
-    if (!q.voters.includes(pid)) throw new Error("C'est ton son : laisse les autres chercher");
-    const valid = target === 'intrus' || (this.players.has(target) && target !== pid);
+    if (!q.voters.includes(pid)) throw new Error('Tu ne joues pas ce son');
+    const valid = target === 'intrus' || this.players.has(target);
     if (!valid) throw new Error('Réponse invalide');
     q.guesses[pid] = target;
     q.times[pid] = Date.now() - q.started;
@@ -149,9 +151,9 @@ class WhoRoom extends Room {
       if (!g) continue; // pas de réponse : ni point, ni « piégé »
       const right = q.owners.length ? q.owners.includes(g) : g === 'intrus';
       if (right) add(v, 2);
-      else fooled++;
+      else if (!q.owners.includes(v)) fooled++; // le propriétaire qui ne reconnaît pas son son ne compte pas comme « piégé »
     }
-    // le propriétaire gagne 1 point par joueur qui ne l'a pas reconnu
+    // le propriétaire gagne 1 point par autre joueur qui ne l'a pas reconnu
     for (const o of q.owners) if (fooled) add(o, fooled);
     this.history.push({ key: q.key, owners: q.owners, fooled, voters: q.voters.length });
     q.resultEnds = Date.now() + WHO_RESULT_MS;
@@ -190,7 +192,6 @@ class WhoRoom extends Room {
         total: this.qKeys.length,
         song: this.song(q.key),
         status: q.status,
-        mine: q.owners.includes(pid),
         voters: q.voters,
         answered: Object.keys(q.guesses),
         myGuess: q.guesses[pid] || null,

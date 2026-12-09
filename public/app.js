@@ -869,7 +869,7 @@ function renderHome() {
   <section class="presets mode-info">
     <div class="steps">
       <div><b>1</b><p>Chacun ajoute sa playlist, ou tape ses artistes préférés. Il faut au moins 2 joueurs.</p></div>
-      <div><b>2</b><p>Un son passe. Tu devines de quelle playlist il vient. Attention aux intrus, ils ne sont chez personne.</p></div>
+      <div><b>2</b><p>Un son passe. Tout le monde devine de quelle playlist il vient, même la sienne : rien n'indique à qui il est. Attention aux intrus, ils ne sont chez personne.</p></div>
       <div><b>3</b><p>2 points par bonne réponse. Et 1 point chaque fois que ton son piège quelqu'un.</p></div>
     </div>
     ${howToPlaylists()}

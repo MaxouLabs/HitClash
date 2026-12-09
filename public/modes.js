@@ -68,7 +68,8 @@ function renderWho() {
     L.whoId = w.id;
     Player.play(w.song.key, w.totalMs + 4000, null, 6);
   }
-  const others = S.players.filter((p) => p.id !== S.you);
+  // tout le monde répond, toi compris : le son est peut-être dans ta playlist sans que tu le saches
+  const choices = S.players;
   const res = w.status === 'result';
   const answered = new Set(w.answered);
 
@@ -83,19 +84,23 @@ function renderWho() {
           if (!p) return '';
           const g = w.guesses[id];
           const gp = g === 'intrus' ? { name: 'Intrus', color: '#888' } : playerById(g);
-          const pts = (w.points || {})[id] || 0;
           const ok = owners.length ? (w.owners || []).includes(g) : g === 'intrus';
-          return `<li class="${ok ? 'ok' : 'ko'}">${dot(p)}<span class="dim">${g ? `a dit ${h(gp ? gp.name : '?')}` : "n'a pas répondu"}</span><b>${pts ? '+' + pts : ''}</b></li>`;
+          const isOwner = (w.owners || []).includes(id);
+          // les points du propriétaire (sons piégés) sont affichés sur sa ligne à part
+          const pts = ok ? 2 : 0;
+          const said = !g ? "n'a pas répondu" : g === id ? 'a dit « c’est à moi »' : `a dit ${h(gp ? gp.name : '?')}`;
+          return `<li class="${ok ? 'ok' : 'ko'}">${dot(p)}<span class="dim">${said}${isOwner && !ok && g ? ', sans reconnaître son propre son' : ''}</span><b>${pts ? '+' + pts : ''}</b></li>`;
         }).join('')}
-        ${owners.map((o) => ((w.points || {})[o.id] ? `<li class="ok">${dot(o)}<span class="dim">a piégé ${w.points[o.id]} joueur${w.points[o.id] > 1 ? 's' : ''}</span><b>+${w.points[o.id]}</b></li>` : '')).join('')}
+        ${owners.map((o) => {
+          const trap = ((w.points || {})[o.id] || 0) - ((w.owners || []).includes(w.guesses[o.id]) ? 2 : 0);
+          return trap > 0 ? `<li class="ok">${dot(o)}<span class="dim">a piégé ${trap} joueur${trap > 1 ? 's' : ''}</span><b>+${trap}</b></li>` : '';
+        }).join('')}
       </ul>`;
-  } else if (w.mine) {
-    body = `<p class="who-mine">C'est ton son ! Fais-toi discret pendant que les autres cherchent.</p>`;
   } else {
     body = `
       <p class="who-ask">${w.myGuess ? 'Réponse envoyée. Tu peux encore changer d’avis.' : 'À qui est ce son ?'}</p>
       <div class="who-choices">
-        ${others.map((p) => `<button class="who-btn ${w.myGuess === p.id ? 'on' : ''}" data-guess="${h(p.id)}" style="--c:${p.color}"><i></i>${h(p.name)}</button>`).join('')}
+        ${choices.map((p) => `<button class="who-btn ${w.myGuess === p.id ? 'on' : ''}" data-guess="${h(p.id)}" style="--c:${p.color}"><i></i>${p.id === S.you ? 'Moi' : h(p.name)}</button>`).join('')}
         ${w.hasDecoys ? `<button class="who-btn intrus ${w.myGuess === 'intrus' ? 'on' : ''}" data-guess="intrus" style="--c:#9a9a9a"><i></i>Intrus</button>` : ''}
       </div>`;
   }
@@ -118,7 +123,7 @@ function renderWho() {
           ${(S.scores || []).map((s) => {
             const p = playerById(s.id) || s;
             const waiting = !res && w.voters.includes(s.id) && !answered.has(s.id);
-            return `<li>${dot(p)}<span class="dim small">${res ? '' : w.voters.includes(s.id) ? (waiting ? 'cherche…' : 'a répondu') : "c'est son son"}</span><b>${s.score}</b></li>`;
+            return `<li>${dot(p)}<span class="dim small">${res || !w.voters.includes(s.id) ? '' : waiting ? 'cherche…' : 'a répondu'}</span><b>${s.score}</b></li>`;
           }).join('')}
         </ul>
       </div>

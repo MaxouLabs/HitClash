@@ -59,20 +59,20 @@ const PAGES = [
     faq: [
       ['Combien de joueurs faut-il ?', "Au moins 2 joueurs, jusqu'à 4. Chacun joue sur son téléphone ou son ordinateur."],
       ["Et si je n'ai pas de playlist ?", 'Tape simplement tes artistes préférés : le jeu va chercher leurs sons les plus connus.'],
-      ['Comment gagne-t-on des points ?', "2 points quand tu trouves à qui appartient le son, et 1 point chaque fois qu'un de tes sons piège un autre joueur."],
+      ['Comment gagne-t-on des points ?', "2 points quand tu trouves à qui appartient le son, et 1 point chaque fois qu'un de tes sons piège un autre joueur. Tout le monde répond à chaque son, même quand c'est le sien : impossible de savoir à qui il est en regardant qui joue."],
     ],
     body: `
 <h2>Comment ça marche</h2>
 <ol class="steps">
   <li><b>Chacun ajoute ses sons.</b> Une playlist Spotify ou Deezer, ou simplement ses artistes préférés. Il faut au moins 2 joueurs.</li>
-  <li><b>Un son passe.</b> Tu devines à quel joueur il appartient.</li>
+  <li><b>Un son passe.</b> Tout le monde devine à quel joueur il appartient, même son propriétaire : rien ne dit à qui il est, et parfois tu ne reconnais pas ton propre son.</li>
   <li><b>Méfie-toi des intrus.</b> Certains sons ne sont dans la playlist de personne.</li>
 </ol>
 
 <h2>Les points</h2>
 <ul class="list">
-  <li><b>2 points</b> quand tu trouves le bon joueur.</li>
-  <li><b>1 point</b> chaque fois que ton son piège quelqu'un.</li>
+  <li><b>2 points</b> quand tu trouves le bon joueur (toi compris, si c'est ton son).</li>
+  <li><b>1 point</b> chaque fois que ton son piège un autre joueur.</li>
 </ul>
 <p>Une partie se joue en 10, 15, 20 ou 30 sons, soit de 5 à 15 minutes environ.</p>
 
