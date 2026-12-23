@@ -1,10 +1,10 @@
 // Test du jeu « 1 seconde » : N joueurs (serveur en FAST=1 DEMO=1)
-// Chaque joueur trouve certains sons (après 0 à 3 « +1 s »), en rate d'autres, ou passe.
+// Chaque joueur écoute 0 à 3 paliers de plus, puis tape le titre, l'artiste, les deux d'un coup, ou l'un après l'autre.
 const { io } = require('socket.io-client');
 const URL = 'http://localhost:' + (process.env.PORT || 3999);
 const N = parseInt(process.argv[2] || '3', 10);
 const call = (s, ev, data) => new Promise((r) => s.emit(ev, data, r));
-const { checkGuess } = require('../server/modes');
+const MULT = [6, 5, 4, 3, 2, 1];
 
 (async () => {
   const clients = [];
@@ -35,28 +35,34 @@ const { checkGuess } = require('../server/modes');
       const S = c.st;
       if (!S || !S.sec) continue;
       const q = S.sec;
-      if (q.status === 'listen' && q.song) fail('le titre est envoyé avant la réponse !');
+      if (q.status === 'listen' && (q.song || (q.got.title && !q.me.title) || (q.got.artist && !q.me.artist))) fail('la réponse est envoyée trop tôt !');
       if (q.status !== 'listen' || Date.now() - c.at < q.startsInMs || c.done.has(q.id)) continue;
       c.done.add(q.id);
       // 1 réponse fausse, puis selon le joueur : trouve après i « +1 s », ou passe
       const bad = await call(c.s, 'sGuess', { id: q.id, text: 'zzzz pas ça' });
-      if (bad.result) fail('mauvaise réponse acceptée');
+      if (bad.gained || bad.artist || bad.title) fail('mauvaise réponse acceptée');
       if ((q.index + i) % 4 === 3) { await call(c.s, 'sPass', { id: q.id }); continue; }
-      let sec = 1;
-      for (let k = 0; k < i; k++) sec = (await call(c.s, 'sExtend', { id: q.id })).sec;
-      c.pending = { id: q.id, sec };
+      let lvl = 0;
+      for (let k = 0; k < i; k++) lvl = (await call(c.s, 'sExtend', { id: q.id })).lvl;
+      if (lvl !== i) fail('palier faux ' + lvl);
+      c.pending = { id: q.id, lvl, how: (q.index + i) % 3 };
     }
     // la réponse est vérifiée par le serveur : on « triche » en lisant le titre côté test via l'API démo
     for (const c of clients) {
       if (!c.pending) continue;
-      const { id, sec } = c.pending;
+      const { id, lvl, how } = c.pending;
       c.pending = null;
-      const title = await titleOf(c);
-      const r = await call(c.s, 'sGuess', { id, text: title });
-      if (r.result !== 'ok') fail('bonne réponse refusée : ' + title + ' ' + JSON.stringify(r));
-      else expected[c.st.you] = (expected[c.st.you] || 0) + r.pts;
-      const base = Math.max(2, 22 - 2 * sec);
-      if (r.pts !== base && r.pts !== base + 2) fail(`points faux : ${r.pts} pour ${sec} s`);
+      const { title, artist } = await secretOf(c);
+      const m = MULT[lvl];
+      const say = async (text, want) => {
+        const r = await call(c.s, 'sGuess', { id, text });
+        if (r.gained !== want && r.gained !== want + 2) fail(`« ${text} » : ${JSON.stringify(r)} au lieu de ${want}`);
+        expected[c.st.you] = (expected[c.st.you] || 0) + (r.gained || 0);
+        return r;
+      };
+      if (how === 0) { const r = await say(`${artist} ${title}`, 3 * m); if (!r.done) fail('les deux non reconnus'); }
+      if (how === 1) { await say(title, m); const r = await say(artist, 2 * m); if (!r.done) fail('pas terminé'); }
+      if (how === 2) { await say(artist, m); const r = await call(c.s, 'sGuess', { id, text: artist }); if (r.gained) fail('artiste compté deux fois'); await call(c.s, 'sPass', { id }); }
     }
   }
   const s0 = clients[0].st;
@@ -71,7 +77,7 @@ const { checkGuess } = require('../server/modes');
 })();
 
 // En test, on retrouve le titre via la route interne de test (uniquement en mode démo)
-async function titleOf(c) {
+async function secretOf(c) {
   const r = await fetch(URL + '/api/test-secret/' + c.st.code);
-  return (await r.json()).title;
+  return r.json();
 }

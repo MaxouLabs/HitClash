@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>HitVersus · jeux musicaux entre amis : le tournoi de vos playlists</title>
-  <meta name="description" content="Collez vos playlists Spotify ou Deezer, tout se mélange et vous votez jusqu'au dernier son debout. Jeux musicaux gratuits en ligne, entre amis ou en solo." />
+  <title>HitVersus · blind test et jeux musicaux entre amis, gratuits</title>
+  <meta name="description" content="5 jeux musicaux gratuits à jouer entre amis ou en solo : tournoi de vos playlists Spotify et Deezer, blind test en 0,2 seconde, Battle de Feat. Sans inscription." />
   <link rel="canonical" href="https://hitversus.com/" />
   <meta name="theme-color" content="#000000" />
   <meta property="og:type" content="website" />
@@ -17,7 +17,7 @@
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"HitVersus","url":"https://hitversus.com/","applicationCategory":"GameApplication","operatingSystem":"Navigateur web","inLanguage":"fr","description":"Jeux musicaux en ligne entre amis : tournoi de playlists Spotify et Deezer, C'est le son de qui ?, classement à l'aveugle, blind test en 1 seconde.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"HitVersus","url":"https://hitversus.com/","applicationCategory":"GameApplication","operatingSystem":"Navigateur web","inLanguage":"fr","description":"Jeux musicaux en ligne entre amis : tournoi de playlists Spotify et Deezer, blind test en 0,2 seconde, Battle de Feat, C'est le son de qui ?, classement à l'aveugle.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
   <link rel="preload" href="fonts/bricolage-grotesque-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -47,12 +47,20 @@
         <li><a href="/tournoi-de-playlists">Le tournoi de playlists</a> : tous les sons se mélangent et vous votez jusqu'au dernier son debout.</li>
         <li><a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> : un son passe, devinez de quelle playlist il vient.</li>
         <li><a href="/classement-a-l-aveugle">Le classement à l'aveugle</a> : classez 10 sons de 1 à 10 sans savoir ce qui vient après.</li>
-        <li><a href="/trouve-le-son-en-1-seconde">1 seconde</a> : le son passe pendant 1 seconde, tapez son titre avant les autres.</li>
+        <li><a href="/trouve-le-son-en-1-seconde">0,2 seconde</a> : le blind test le plus court, trouvez l'artiste et le titre.</li>
+        <li><a href="/battle-de-feat">Battle de Feat</a> : citez un artiste qui a fait un feat avec le précédent, le dernier debout gagne.</li>
       </ul>
     </section>
     <nav aria-label="Les jeux">
       <a href="/jeux-musicaux-entre-amis">Tous les jeux</a>
       <a href="/trouve-le-son-en-1-seconde">Trouve le son en 1 seconde</a>
+      <a href="/battle-de-feat">Battle de Feat</a>
+      <a href="/jeux-rap">Jeux de rap</a>
+      <a href="/blind-test-rap-francais">Blind test rap français</a>
+      <a href="/blind-test-annees-80">Blind test années 80</a>
+      <a href="/blind-test-annees-2000">Blind test années 2000</a>
+      <a href="/blind-test-disney">Blind test Disney</a>
+      <a href="/blind-test-jeux-video">Blind test jeux vidéo</a>
       <a href="/tournoi-rap-fr">Tournoi Rap FR</a>
       <a href="/tournoi-annees-2000">Tournoi Années 2000</a>
       <a href="/tournoi-disney">Tournoi Disney</a>
@@ -68,6 +76,9 @@
   <div id="unlock" class="unlock hidden"><button class="pill">Activer le son</button></div>
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
+  <script src="fx.js"></script>
   <script src="modes.js"></script>
+  <script src="snip.js"></script>
+  <script src="feat.js"></script>
 </body>
 </html>

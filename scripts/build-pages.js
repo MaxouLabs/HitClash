@@ -108,31 +108,85 @@ const PAGES = [
   },
   {
     slug: 'trouve-le-son-en-1-seconde',
-    nav: '1 seconde',
-    title: 'Trouve le son en 1 seconde : le blind test le plus rapide · HitVersus',
-    desc: "Le son passe pendant 1 seconde : tape son titre. Pas d'idée ? +1 seconde, mais moins de points. Blind test gratuit en ligne, seul ou jusqu'à 4.",
-    h1: 'Trouve le son en 1 seconde',
-    lede: "Le défi de TikTok, en vrai jeu : un son passe pendant une seule seconde, et tu tapes son titre. Pas d'idée ? Rallonge d'une seconde, mais ça te coûte des points.",
-    cta: { label: 'Jouer à « 1 seconde »', href: '/?jeu=seconde' },
+    nav: '0,2 seconde',
+    title: 'Trouve le son en 1 seconde (et même en 0,2) : blind test gratuit · HitVersus',
+    desc: "Le son passe pendant 0,2 seconde : trouve l'artiste, le titre, ou les deux. Bloqué ? Écoute 1, 2, 4 secondes. Blind test gratuit, seul ou jusqu'à 4.",
+    h1: 'Trouve le son en 1 seconde. Ou en 0,2.',
+    lede: "Le défi vu sur TikTok, en plus dur : au départ, tu n'entends que 0,2 seconde du morceau. Tape l'artiste, le titre, ou les deux. Plus tu trouves tôt, plus ça rapporte.",
+    cta: { label: 'Jouer à « 0,2 seconde »', href: '/?jeu=seconde' },
     faq: [
-      ['Comment marchent les points ?', "Trouver le son en 1 seconde rapporte 20 points. Chaque seconde ajoutée en enlève 2 : 18 points à 2 secondes, 16 à 3 secondes, et ainsi de suite jusqu'à 2 points à 10 secondes, le maximum. À plusieurs, le premier qui trouve gagne 2 points de plus."],
-      ['Faut-il écrire le titre parfaitement ?', "Non. Les petites fautes, les majuscules, les accents et les mentions comme « feat. » ou « Remastered » ne comptent pas. Si tu tapes l'artiste au lieu du titre, le jeu te le signale."],
-      ['Combien de temps dure une partie ?', 'Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé ou passé. Une partie de 10 sons dure environ 3 minutes.'],
-      ['Avec quels sons peut-on jouer ?', "Un thème du jour différent chaque jour, des packs par genre ou par décennie (Rap FR, Années 2000, Disney…), ou vos propres playlists Spotify et Deezer, ou vos artistes préférés."],
+      ['Comment marchent les points ?', "L'artiste seul vaut 1 point, le titre seul 1 point, les deux 3 points. Ce total est multiplié selon ce que tu as écouté : ×6 à 0,2 seconde, ×5 à 1 seconde, ×4 à 2 secondes, ×3 à 4 secondes, ×2 à 8 secondes et ×1 à 15 secondes. Trouver l'artiste et le titre en 0,2 seconde rapporte donc 18 points."],
+      ['Peut-on vraiment reconnaître un son en 0,2 seconde ?', "Oui, plus souvent qu'on ne le croit : un timbre de voix, une caisse claire ou un accord de synthé suffisent parfois. L'extrait démarre toujours sur un moment fort du morceau, jamais sur un silence."],
+      ['Faut-il écrire le titre parfaitement ?', "Non. Les petites fautes, les accents, les majuscules et les mentions comme « feat. » ou « Remastered » ne comptent pas. Si tu es tout près, le jeu te dit « presque »."],
+      ['Combien de temps dure une partie ?', 'Au plus 25 secondes par son, et on passe au suivant dès que tout le monde a fini. Une partie de 10 sons dure environ 3 minutes.'],
+      ['Avec quels sons peut-on jouer ?', "Un thème différent chaque jour, des packs par genre ou par décennie (Rap FR, Années 2000, Disney…), vos playlists Spotify et Deezer, ou vos artistes préférés."],
     ],
     body: `
 <h2>Comment ça marche</h2>
 <ol class="steps">
-  <li><b>Le son passe pendant 1 seconde.</b> Une seule seconde d'un morceau, choisie au hasard dans l'extrait.</li>
-  <li><b>Tape son titre</b> dans la barre, autant d'essais que tu veux. Ce n'est pas un QCM : il faut vraiment le trouver.</li>
-  <li><b>Bloqué ?</b> Appuie sur « +1 s » pour réentendre le son une seconde de plus. Tu peux aussi réécouter la même durée gratuitement.</li>
+  <li><b>Écoute 0,2 seconde.</b> C'est tout. Tu peux la réécouter autant que tu veux.</li>
+  <li><b>Tape ce que tu reconnais.</b> L'artiste, le titre, ou les deux d'un coup. Ce n'est pas un QCM.</li>
+  <li><b>Bloqué ?</b> Débloque 1 seconde, puis 2, 4, 8 et 15 secondes. À chaque palier, les points baissent.</li>
 </ol>
 
-<h2>Un jeu qui va vite</h2>
-<p>Chaque son dure au plus 20 secondes. Dès que tout le monde a trouvé ou passé, la réponse s'affiche et le son suivant arrive. Parfait pour enchaîner les parties entre potes, en soirée ou en appel vidéo.</p>
+<h2>Le barème</h2>
+<table>
+  <tr><th>Écoute</th><th>Artiste ou titre</th><th>Les deux</th></tr>
+  <tr><td>0,2 seconde</td><td>6 points</td><td>18 points</td></tr>
+  <tr><td>1 seconde</td><td>5 points</td><td>15 points</td></tr>
+  <tr><td>2 secondes</td><td>4 points</td><td>12 points</td></tr>
+  <tr><td>4 secondes</td><td>3 points</td><td>9 points</td></tr>
+  <tr><td>8 secondes</td><td>2 points</td><td>6 points</td></tr>
+  <tr><td>15 secondes</td><td>1 point</td><td>3 points</td></tr>
+</table>
+<p>À plusieurs, le premier qui a l'artiste et le titre gagne 2 points de plus.</p>
 
 <h2>Seul ou jusqu'à 4</h2>
-<p>Joue seul pour battre ton record, ou crée un salon et donne le code à tes potes : chacun joue sur son téléphone, et le classement s'affiche à la fin.</p>`,
+<p>Joue seul pour battre ton score, ou crée un salon et donne le code à tes potes : chacun joue sur son téléphone, en même temps, sur les mêmes extraits. À la fin, une image de ton score est prête pour ta story.</p>
+<h2>Choisis ton blind test</h2>
+@@BLIND@@`,
+  },
+  {
+    slug: 'battle-de-feat',
+    nav: 'Battle de Feat',
+    title: 'Battle de Feat : le jeu des featurings, en ligne entre potes · HitVersus',
+    desc: "Un artiste est donné : cite quelqu'un qui a fait un feat avec lui, puis au suivant. Chaque feat est prouvé par le morceau. Jeu gratuit, de 1 à 4 joueurs.",
+    h1: 'Battle de Feat',
+    lede: "Un artiste de départ. Chacun son tour, il faut citer un artiste qui a fait un feat avec le précédent. Celui qui sèche est éliminé. Le dernier debout gagne.",
+    cta: { label: 'Lancer une Battle de Feat', href: '/?jeu=feat' },
+    faq: [
+      ["C'est quoi une battle de feat ?", "Un jeu de culture musicale : on part d'un artiste, et chaque joueur doit citer à son tour un artiste qui a collaboré avec le dernier nommé. Sa réponse devient la question du joueur suivant. On ne peut pas citer deux fois le même artiste."],
+      ["C'est comme le Roland Gamos de Rap Jeu ?", "Le principe est le même que cette épreuve de l'émission Rap Jeu, qui a rendu le concept populaire. HitVersus n'a aucun lien avec l'émission ni avec Red Bull : c'est un jeu indépendant, qui se joue jusqu'à 4 et accepte tous les styles, pas seulement le rap."],
+      ['Comment le jeu sait-il que le feat existe ?', "Il cherche en direct, dans le catalogue de Deezer, un morceau où les deux artistes sont crédités ensemble. S'il en trouve un, il l'affiche avec sa pochette et le joue : c'est la preuve. Sinon, la réponse est refusée et tu peux en tenter une autre tant qu'il te reste du temps."],
+      ['On peut jouer seul ?', "Oui. En solo, tu enchaînes le plus de feats possible avant de sécher, et le jeu garde ton record."],
+      ['Combien de temps a-t-on pour répondre ?', 'Au choix : 15, 20, 30 ou 45 secondes par tour. À plusieurs, on peut aussi jouer en 2 ou 3 manches gagnantes.'],
+    ],
+    body: `
+<h2>Comment ça marche</h2>
+<ol class="steps">
+  <li><b>Le jeu donne un artiste.</b> Rap FR, rap US ou pop, au choix du maître du jeu. Par exemple Ninho.</li>
+  <li><b>Le premier joueur répond.</b> Il tape Niska : le jeu trouve « Maman ne le sait pas », l'affiche et le lance. Validé.</li>
+  <li><b>La balle passe.</b> Au joueur suivant de trouver un feat avec Niska. Et ainsi de suite.</li>
+  <li><b>Tu sèches, tu sors.</b> Quand le temps est écoulé, le jeu montre les réponses qui auraient marché.</li>
+</ol>
+
+<h2>Les règles</h2>
+<ul class="list">
+  <li>Un artiste ne peut être cité qu'une fois par manche.</li>
+  <li>Une mauvaise réponse n'élimine pas : tu peux retenter jusqu'à la fin du temps.</li>
+  <li>Les morceaux à plusieurs comptent : tous les artistes crédités ensemble sont en feat.</li>
+  <li>Après une élimination, un nouvel artiste est tiré au sort, pour que personne n'hérite d'un cul-de-sac.</li>
+</ul>
+
+<h2>Trois astuces pour tenir</h2>
+<ul class="list">
+  <li><b>Garde les gros carnets d'adresses pour la fin.</b> Jul, Gims ou DJ Khaled ouvrent des dizaines de portes : ne les offre pas à ton adversaire.</li>
+  <li><b>Pense aux morceaux collectifs.</b> « Bande organisée » relie à lui seul une bonne partie de Marseille.</li>
+  <li><b>Change de style.</b> Un détour par la pop ou l'électro peut coincer un puriste du rap.</li>
+</ul>
+
+<h2>À la fin</h2>
+<p>Toute la chaîne s'affiche, morceau par morceau, et chaque feat peut se réécouter. De quoi régler les débats et remplir une playlist.</p>`,
   },
   {
     slug: 'comment-ajouter-sa-playlist',
@@ -178,9 +232,9 @@ const HUB = {
   slug: 'jeux-musicaux-entre-amis',
   nav: 'Tous les jeux',
   title: 'Jeux musicaux en ligne entre amis, gratuits et sans inscription · HitVersus',
-  desc: "4 jeux musicaux gratuits entre potes : tournoi de playlists, « C'est le son de qui ? », classement à l'aveugle et blind test en 1 seconde. Sans inscription.",
+  desc: "5 jeux musicaux gratuits entre potes : tournoi de playlists, blind test en 0,2 seconde, Battle de Feat, « C'est le son de qui ? » et classement à l'aveugle.",
   h1: 'Jeux musicaux à jouer entre amis',
-  lede: "HitVersus réunit quatre jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
+  lede: "HitVersus réunit cinq jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
   cta: { label: 'Jouer maintenant', href: '/' },
   faq: [
     ["C'est quoi HitVersus ?", "HitVersus est un site de jeux musicaux en ligne gratuit. On y joue avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts, seul ou jusqu'à 4 joueurs."],
@@ -271,6 +325,115 @@ for (const k of PACKS) {
 const packLinks = (except) => `<ul class="chips">${PACKS.filter((k) => k.slug !== except)
   .map((k) => `<li><a href="/${k.slug}">${esc(k.label)}</a></li>`).join('')}</ul>`;
 
+// ---------------------------------------------------------------------------
+// Pages « blind test » par thème : le jeu 0,2 seconde lancé directement sur un pack
+// ---------------------------------------------------------------------------
+const BLIND = [
+  { label: 'Rap FR', name: 'rap français', slug: 'blind-test-rap-francais',
+    intro: "De Ninho à Jul, de SCH à Gazo : les sons du rap français du moment, en version ultra courte. Au début, tu n'entends que 0,2 seconde.",
+    tip: "Écoute la voix avant la prod. Un ad-lib suffit souvent à reconnaître l'artiste, et l'artiste seul rapporte déjà des points.",
+    more: "Le pack se renouvelle tout seul avec les titres les plus écoutés : une partie jouée ce mois-ci n'aura pas les mêmes sons que le mois prochain. Pour les classiques, il y a aussi le pack Rap FR old school, avec IAM, NTM, Lunatic ou Diam's." },
+  { label: 'Années 80', name: 'années 80', slug: 'blind-test-annees-80',
+    intro: "Synthés, batteries qui claquent et refrains de boum : les tubes des années 80 se reconnaissent parfois à un seul coup de caisse claire. Vérifie.",
+    tip: "Les sons des années 80 ont des introductions très marquées. Beaucoup se jouent sur le premier synthé : fais confiance à ta première idée.",
+    more: "C'est le blind test parfait en famille : les parents partent avec une longueur d'avance, et les plus jeunes connaissent plus de titres qu'ils ne le croient grâce aux films, aux séries et aux reprises." },
+  { label: 'Années 90', name: 'années 90', slug: 'blind-test-annees-90',
+    intro: "Eurodance, boys bands, grunge et rap de la grande époque : tout se mélange dans ce blind test années 90. Et tu n'as que 0,2 seconde pour commencer.",
+    tip: "Repère d'abord le genre. Un piano d'eurodance, une guitare saturée ou un sample de soul réduisent tout de suite les possibilités.",
+    more: "Un bon choix pour une soirée entre trentenaires et quarantenaires, où tout le monde a grandi avec les mêmes compilations." },
+  { label: 'Années 2000', name: 'années 2000', slug: 'blind-test-annees-2000',
+    intro: "Les sons des sonneries de portable, des clips du matin et des soirées de lycée. Tu les connais par cœur, mais les reconnais-tu en 0,2 seconde ?",
+    tip: "Beaucoup de tubes de ces années-là ont un son de production très reconnaissable. Si le titre ne vient pas, tape l'artiste : c'est déjà un point, multiplié par 6 au premier palier.",
+    more: "C'est le pack le plus équilibré quand les joueurs n'ont pas tous le même âge : presque tout le monde a une base commune." },
+  { label: 'Années 2010', name: 'années 2010', slug: 'blind-test-annees-2010',
+    intro: "Des hymnes de festival aux premiers cartons du streaming, les tubes des années 2010 passent en accéléré. Reconnais-les avant tes potes.",
+    tip: "Attention aux morceaux d'électro-pop, qui partagent souvent les mêmes sonorités : attends le palier d'une seconde si tu hésites entre deux titres.",
+    more: "Un pack qui marche bien avec les 20-35 ans, et qui réserve quelques surprises : on oublie vite ce qui passait partout il y a dix ans." },
+  { label: 'Disney', name: 'Disney', slug: 'blind-test-disney',
+    intro: "Les chansons Disney, celles que tout le monde chante sans réfléchir. Sauf que là, tu n'as que 0,2 seconde pour savoir laquelle c'est.",
+    tip: "Le titre compte autant que l'interprète. Dans ce pack, vise d'abord le titre : c'est lui que tout le monde connaît.",
+    more: "On peut y jouer avec les enfants : les fautes de frappe sont acceptées, et on peut écouter jusqu'à 15 secondes. En équipe parent-enfant sur un même téléphone, ça marche très bien." },
+  { label: 'Musiques de films', name: 'musiques de films', slug: 'blind-test-musiques-de-films',
+    intro: "Thèmes épiques, mélodies au piano, génériques cultes : reconnais la musique de film avant même que l'image te revienne.",
+    tip: "L'orchestration trahit le film. Des cuivres puissants, un piano seul ou un chœur orientent déjà vers un genre et une époque.",
+    more: "Ici, le compositeur compte comme artiste : si tu reconnais la patte de Hans Zimmer ou de John Williams, tape son nom, tu prends les points." },
+  { label: 'Jeux vidéo', name: 'jeux vidéo', slug: 'blind-test-jeux-video',
+    intro: "Mario, Zelda, Tetris, Pokémon, Minecraft, Undertale, Skyrim… Les thèmes que tu as entendus des centaines d'heures. En 0,2 seconde, ça donne quoi ?",
+    tip: "Les vieux jeux se reconnaissent au timbre de la console. Un son 8 bits et une mélodie qui saute : tu as déjà la bonne époque.",
+    more: "Ce sont de vraies musiques de jeux, pas des chansons utilisées dans des bandes-annonces. Le pack mélange thèmes principaux, musiques de niveau et bandes originales de jeux indépendants." },
+  { label: 'Chanson française', name: 'chanson française', slug: 'blind-test-chanson-francaise',
+    intro: "Variété, classiques et artistes d'aujourd'hui : un blind test 100 % chanson française, à jouer avec plusieurs générations autour de la table.",
+    tip: "Les grandes voix se reconnaissent à une syllabe. Si tu as l'interprète, valide-le tout de suite et cherche le titre ensuite : les deux réponses peuvent venir l'une après l'autre.",
+    more: "Pour un repas de famille, crée un salon : jusqu'à 4 téléphones, un par équipe." },
+  { label: 'Rock', name: 'rock', slug: 'blind-test-rock',
+    intro: "Un riff, une frappe de batterie, un cri : les classiques du rock n'ont pas besoin de plus. Voyons si 0,2 seconde te suffit.",
+    tip: "Écoute le son de la guitare. Chaque groupe a le sien, et il se reconnaît souvent avant la mélodie.",
+    more: "Si tu veux plus lourd, les packs Métal et Indé se lancent de la même façon." },
+  { label: 'K-pop', name: 'K-pop', slug: 'blind-test-k-pop',
+    intro: "BTS, BLACKPINK, Stray Kids, TWICE, NewJeans, aespa… Le blind test pour les vrais fans de K-pop : 0,2 seconde pour reconnaître le groupe.",
+    tip: "Le nom du groupe rapporte déjà des points. Commence par lui, puis cherche le titre : les titres en anglais et les titres romanisés sont acceptés s'ils correspondent à ceux de Deezer.",
+    more: "Pas besoin d'écrire (G)I-DLE avec les parenthèses : la ponctuation et les majuscules ne comptent pas." },
+  { label: 'Hits TikTok', name: 'sons TikTok', slug: 'blind-test-tiktok',
+    intro: "Tu les as entendus mille fois en scrollant, mais connais-tu leur titre ? Les sons devenus viraux sur TikTok, en 0,2 seconde.",
+    tip: "Le piège de ce pack : on connaît le refrain par cœur sans connaître l'artiste. Le titre se devine souvent avec les paroles.",
+    more: "Après la partie, la liste complète s'affiche avec les artistes. Pratique pour mettre enfin un nom sur ce son qui te reste en tête." },
+];
+const blindLinks = (except) => `<ul class="chips">${BLIND.filter((k) => k.slug !== except).map((k) => `<li><a href="/${k.slug}">Blind test ${esc(k.name)}</a></li>`).join('')}</ul>`;
+for (const k of BLIND) {
+  const pack = packSlug(k.label);
+  Object.assign(k, {
+    nav: 'Blind test ' + k.name,
+    title: `Blind test ${k.name} en ligne, gratuit et sans inscription · HitVersus`,
+    desc: `Blind test ${k.name} à jouer seul ou jusqu'à 4 : reconnais l'artiste et le titre dès 0,2 seconde d'écoute. Gratuit, sans inscription, sur téléphone et PC.`,
+    h1: `Blind test ${k.name}`,
+    lede: k.intro,
+    cta: { label: `Lancer le blind test ${k.name}`, href: `/?jeu=seconde&pack=${pack}` },
+    body: `
+<h2>Comment se joue ce blind test</h2>
+<ol class="steps">
+  <li><b>Lance la partie.</b> Le pack ${esc(k.label)} se charge tout seul : 10, 15 ou 20 sons tirés au hasard.</li>
+  <li><b>Écoute 0,2 seconde</b> et tape l'artiste, le titre, ou les deux.</li>
+  <li><b>Débloque plus long si besoin :</b> 1, 2, 4, 8 puis 15 secondes, pour moins de points.</li>
+</ol>
+<h2>Le conseil pour gagner</h2>
+<p>${k.tip}</p>
+<h2>Bon à savoir</h2>
+<p>${k.more}</p>
+<p>Tu préfères voter plutôt que deviner ? Le même pack existe en <a href="/tournoi-${pack}">tournoi ${esc(k.label)}</a>, où les sons s'affrontent jusqu'au dernier.</p>
+<h2>Les autres blind tests</h2>
+${blindLinks(k.slug)}`,
+    faq: [
+      [`Le blind test ${k.name} est-il gratuit ?`, "Oui, gratuit, sans inscription et sans application à installer. Il se joue dans le navigateur, sur téléphone ou ordinateur."],
+      ['Peut-on y jouer à plusieurs ?', "Oui, jusqu'à 4 joueurs dans un même salon, chacun sur son appareil. Il suffit de partager le code à 4 lettres."],
+      ['Les sons changent-ils à chaque partie ?', 'Oui. Les sons sont tirés au hasard dans une grande liste, qui se renouvelle.'],
+    ],
+  });
+}
+
+// Tous les jeux autour du rap, au même endroit
+const RAP = {
+  slug: 'jeux-rap',
+  nav: 'Jeux de rap',
+  title: 'Jeux de rap en ligne : feats, blind test et tournoi de sons · HitVersus',
+  desc: "Teste ta culture rap avec tes potes : Battle de Feat, blind test rap français dès 0,2 seconde et tournoi du meilleur son. Gratuit, sans inscription.",
+  h1: 'Les jeux pour tester ta culture rap',
+  lede: "Tu penses être le plus calé de la bande ? Trois jeux gratuits pour le prouver, en solo ou jusqu'à 4, chacun sur son téléphone.",
+  cta: { label: 'Commencer par une Battle de Feat', href: '/?jeu=feat' },
+  faq: [
+    ['Quel jeu choisir pour départager deux fans de rap ?', "La Battle de Feat : elle demande de connaître les collaborations, pas seulement les tubes. À 2 joueurs, choisissez 2 ou 3 manches gagnantes."],
+    ['Y a-t-il du rap US ?', "Oui. La Battle de Feat peut partir d'artistes américains, et il existe un pack Rap US & UK pour le tournoi et le blind test."],
+  ],
+  body: `
+<h2>Battle de Feat</h2>
+<p>Un rappeur est donné, tu cites quelqu'un qui a fait un feat avec lui, et la balle passe. Le jeu affiche le morceau à chaque fois : impossible de bluffer. <a href="/battle-de-feat">Voir les règles de la Battle de Feat</a>.</p>
+<h2>Blind test rap français</h2>
+<p>0,2 seconde pour reconnaître l'artiste et le titre. Un ad-lib peut suffire. <a href="/blind-test-rap-francais">Lancer le blind test rap français</a>.</p>
+<h2>Tournoi du meilleur son de rap</h2>
+<p>Les sons s'affrontent en poules puis en duels, et vos votes désignent le vainqueur. Trois packs : <a href="/tournoi-rap-fr">Rap FR</a>, <a href="/tournoi-rap-fr-old-school">Rap FR old school</a> et <a href="/tournoi-rap-us-et-uk">Rap US & UK</a>.</p>
+<h2>Avec vos propres sons</h2>
+<p>Collez vos playlists Spotify ou Deezer : <a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> vous fait deviner qui écoute quoi, et le <a href="/tournoi-de-playlists">tournoi de playlists</a> désigne votre son commun préféré.</p>`,
+};
+
 for (const k of PACKS) {
   Object.assign(k, {
     nav: 'Tournoi ' + k.label,
@@ -285,7 +448,7 @@ for (const k of PACKS) {
   <li><b>Invite tes potes</b> avec le code du salon (jusqu'à 4 joueurs), ou joue seul.</li>
   <li><b>Vote</b> manche après manche : poules, podium, puis duels jusqu'à la finale.</li>
 </ol>
-<p>Tu peux aussi ajouter tes propres playlists Spotify ou Deezer pour mélanger leurs sons avec ceux du pack.</p>
+<p>Tu peux aussi jouer avec tes propres playlists Spotify ou Deezer.${BLIND.some((b) => b.label === k.label) ? ` Et si tu préfères deviner plutôt que voter, essaie le <a href="/${BLIND.find((b) => b.label === k.label).slug}">blind test ${esc(BLIND.find((b) => b.label === k.label).name)}</a>.` : ''}</p>
 <h2>Les autres tournois</h2>
 ${packLinks(k.slug)}`,
     faq: [
@@ -296,13 +459,17 @@ ${packLinks(k.slug)}`,
 }
 
 HUB.body = `
-<h2>Les 4 jeux</h2>
+<h2>Les 5 jeux</h2>
 <ul class="list">
   <li><b><a href="/tournoi-de-playlists">Le tournoi de playlists</a> :</b> chacun colle sa playlist, tout se mélange, et vous votez jusqu'au dernier son debout.</li>
   <li><b><a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> :</b> un son passe, devine de quelle playlist il vient.</li>
   <li><b><a href="/classement-a-l-aveugle">Le classement à l'aveugle</a> :</b> 10 sons arrivent un par un, classe-les de 1 à 10 sans savoir la suite.</li>
-  <li><b><a href="/trouve-le-son-en-1-seconde">1 seconde</a> :</b> le son passe pendant 1 seconde, tape son titre. +1 seconde si tu bloques, mais moins de points.</li>
+  <li><b><a href="/trouve-le-son-en-1-seconde">0,2 seconde</a> :</b> le son passe pendant 0,2 seconde, trouve l'artiste, le titre, ou les deux.</li>
+  <li><b><a href="/battle-de-feat">Battle de Feat</a> :</b> cite un artiste qui a fait un feat avec le précédent. Celui qui sèche est éliminé.</li>
 </ul>
+<h2>Les blind tests par thème</h2>
+${blindLinks('')}
+<p>Fan de rap ? Tous les <a href="/jeux-rap">jeux de rap</a> sont réunis sur une page.</p>
 <h2>Les tournois tout prêts</h2>
 <p>Pas de playlist sous la main ? Lance directement un tournoi par genre ou par époque :</p>
 ${packLinks('')}
@@ -312,7 +479,8 @@ ${packLinks('')}
 // ---------------------------------------------------------------------------
 // Rendu
 // ---------------------------------------------------------------------------
-const MAIN_NAV = [HUB, ...PAGES];
+for (const p of PAGES) p.body = p.body.replace('@@BLIND@@', () => blindLinks(''));
+const MAIN_NAV = [HUB, ...PAGES, RAP];
 
 function nav(current) {
   return MAIN_NAV.map((p) => `<a href="/${p.slug}"${p.slug === current ? ' aria-current="page"' : ''}>${esc(p.nav)}</a>`).join('');
@@ -453,11 +621,11 @@ const LEGAL = [
   },
 ];
 
-const ALL = [HUB, ...PAGES, ...PACKS, ...LEGAL];
+const ALL = [HUB, ...PAGES, RAP, ...BLIND, ...PACKS, ...LEGAL];
 for (const p of ALL) fs.writeFileSync(path.join(OUT, p.slug + '.html'), page(p));
 
 // Sitemap
-const urls = ['', ...[HUB, ...PAGES, ...PACKS].map((p) => p.slug)];
+const urls = ['', ...[HUB, ...PAGES, RAP, ...BLIND, ...PACKS].map((p) => p.slug)];
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}
@@ -474,7 +642,12 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
 - [Tournoi de playlists](${SITE}/tournoi-de-playlists): les sons de toutes les playlists se mélangent et s'affrontent en poules, podium puis duels ; les joueurs votent jusqu'au dernier son debout.
 - [C'est le son de qui ?](${SITE}/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
 - [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
-- [1 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe que pendant 1 seconde ; on tape le titre, chaque seconde ajoutée coûte des points (20 points à 1 s, 18 à 2 s, 16 à 3 s… jusqu'à 10 s).
+- [0,2 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe d'abord que pendant 0,2 seconde ; on tape l'artiste (1 point), le titre (1 point) ou les deux (3 points), multipliés de ×6 à ×1 selon la durée écoutée (0,2, 1, 2, 4, 8 ou 15 secondes).
+- [Battle de Feat](${SITE}/battle-de-feat): de 1 à 4 joueurs ; à tour de rôle, on cite un artiste qui a fait un feat avec le précédent ; chaque réponse est vérifiée et prouvée par un vrai morceau ; celui qui sèche est éliminé.
+
+## Blind tests par thème
+
+${BLIND.map((k) => `- [${k.nav}](${SITE}/${k.slug})`).join('\n')}
 
 ## Tournois tout prêts
 

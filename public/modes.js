@@ -1,12 +1,13 @@
 'use strict';
-// Écrans des autres jeux : « C'est le son de qui ? », « Classement à l'aveugle » et « 1 seconde ».
+// Écrans des autres jeux : « C'est le son de qui ? », « Classement à l'aveugle » et « 0,2 seconde ».
 // Les briques communes (S, L, Player, Backdrop, call, h, img…) viennent de app.js.
 
 const MODES = {
   tournoi: { label: 'HitVersus' },
+  seconde: { label: '0,2 seconde' },
+  feat: { label: 'Battle de Feat' },
   qui: { label: "C'est le son de qui ?" },
   aveugle: { label: "Classement à l'aveugle" },
-  seconde: { label: '1 seconde' },
 };
 
 // Barre de temps qui se vide (repart au bon endroit si l'écran est redessiné)
@@ -43,7 +44,7 @@ function secCountPicker(host) {
   const cur = S.secCount || 10;
   return `<div class="seg rounds">${[10, 15, 20].map((n) => `
     <button class="${n === cur ? 'on' : ''}" data-rounds="${n}" ${host ? '' : 'disabled'}>${n} sons</button>`).join('')}</div>
-    <p class="help">Environ ${Math.max(2, Math.round((cur * 18) / 60))} minutes.${host ? '' : " C'est le maître du jeu qui choisit."}</p>`;
+    <p class="help">Environ ${Math.max(2, Math.round((cur * 20) / 60))} minutes.${host ? '' : " C'est le maître du jeu qui choisit."}</p>`;
 }
 
 // Intrus : des sons connus qui ne sont dans la playlist de personne (choisis par le navigateur du maître du jeu)
@@ -73,6 +74,12 @@ function renderWho() {
   const res = w.status === 'result';
   const answered = new Set(w.answered);
 
+  // même question : on met à jour sans redessiner, pour ne pas couper les animations
+  const whoView = w.id + ':' + w.status;
+  if (L.whoView === whoView && document.getElementById('whoGame') && !res) return whoPatch(w);
+  const entering = L.whoView !== whoView;
+  L.whoView = whoView;
+
   let body;
   if (res) {
     const owners = (w.owners || []).map(playerById).filter(Boolean);
@@ -98,15 +105,15 @@ function renderWho() {
       </ul>`;
   } else {
     body = `
-      <p class="who-ask">${w.myGuess ? 'Réponse envoyée. Tu peux encore changer d’avis.' : 'À qui est ce son ?'}</p>
+      <p class="who-ask" id="whoAsk">${w.myGuess ? 'Réponse envoyée. Tu peux encore changer d’avis.' : 'À qui est ce son ?'}</p>
       <div class="who-choices">
-        ${choices.map((p) => `<button class="who-btn ${w.myGuess === p.id ? 'on' : ''}" data-guess="${h(p.id)}" style="--c:${p.color}"><i></i>${p.id === S.you ? 'Moi' : h(p.name)}</button>`).join('')}
-        ${w.hasDecoys ? `<button class="who-btn intrus ${w.myGuess === 'intrus' ? 'on' : ''}" data-guess="intrus" style="--c:#9a9a9a"><i></i>Intrus</button>` : ''}
+        ${choices.map((p) => `<button class="who-btn ${w.myGuess === p.id ? 'on' : ''}" data-guess="${h(p.id)}" style="--c:${p.color}"><i></i><span>${p.id === S.you ? 'Moi' : h(p.name)}</span><em>✓</em></button>`).join('')}
+        ${w.hasDecoys ? `<button class="who-btn intrus ${w.myGuess === 'intrus' ? 'on' : ''}" data-guess="intrus" style="--c:#b9b9b9"><i></i><span>Intrus</span><em>✓</em></button>` : ''}
       </div>`;
   }
 
   $app.innerHTML = `
-  <section class="whogame">
+  <section class="whogame" id="whoGame">
     <div class="who-top">
       <p class="dim">Son ${w.index + 1} sur ${w.total}</p>
       ${res ? '' : timeBar(w.endsMs, w.totalMs)}
@@ -119,7 +126,7 @@ function renderWho() {
       </div>
       <div class="who-side">
         ${body}
-        <ul class="who-scores">
+        <ul class="who-scores" id="whoScores">
           ${(S.scores || []).map((s) => {
             const p = playerById(s.id) || s;
             const waiting = !res && w.voters.includes(s.id) && !answered.has(s.id);
@@ -130,9 +137,34 @@ function renderWho() {
     </div>
   </section>`;
   $app.querySelectorAll('[data-guess]').forEach((b) => (b.onclick = async () => {
+    if (b.classList.contains('on')) return;
+    // la réponse se pose tout de suite, sans attendre le serveur
+    $app.querySelectorAll('[data-guess]').forEach((x) => x.classList.toggle('on', x === b));
+    Sfx.lock();
+    Fx.pop(b, 1.05);
+    Fx.burst(b, [getComputedStyle(b).getPropertyValue('--c').trim() || '#fff', '#fff'], 18);
     const r = await call('guess', { id: w.id, target: b.dataset.guess });
     if (r.error) toast(r.error, 'error');
   }));
+  if (!res) Fx.countdown(w.endsMs);
+  else if (entering) {
+    Fx.countdown(null);
+    const g = w.guesses[S.you];
+    const good = g && ((w.owners || []).length ? w.owners.includes(g) : g === 'intrus');
+    if (good) { Sfx.ok(); Fx.flash('ok'); } else if (w.voters.includes(S.you)) { Sfx.ko(); if (g) Fx.flash('ko'); }
+    const v = $app.querySelector('.who-verdict');
+    Fx.slam(v);
+    if (good) Fx.burst(v, ['#7dffb2', '#fff'], 20);
+    $app.querySelectorAll('.who-answers li').forEach((li, i) => Fx.anim(li, [{ opacity: 0, transform: 'translateX(-16px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 140 + i * 90, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  }
+}
+
+function whoPatch(w) {
+  const ask = document.getElementById('whoAsk');
+  if (ask) ask.textContent = w.myGuess ? 'Réponse envoyée. Tu peux encore changer d’avis.' : 'À qui est ce son ?';
+  if (w.myGuess) $app.querySelectorAll('[data-guess]').forEach((x) => x.classList.toggle('on', x.dataset.guess === w.myGuess));
+  const box = document.getElementById('whoScores');
+  if (box) box.innerHTML = (S.scores || []).map((s) => `<li>${dot(playerById(s.id) || s)}<span class="dim small">${!w.voters.includes(s.id) ? '' : w.answered.includes(s.id) ? 'a répondu' : 'cherche…'}</span><b>${s.score}</b></li>`).join('');
 }
 
 function renderWhoEnd() {
@@ -140,7 +172,7 @@ function renderWhoEnd() {
   const scores = S.scores || [];
   const top = scores[0];
   Backdrop.set(E.tricky ? E.tricky.song.cover : null);
-  if (L.endFor !== S.code + 'qui') { L.endFor = S.code + 'qui'; Player.stop(); confetti(); }
+  if (L.endFor !== S.code + 'qui') { L.endFor = S.code + 'qui'; Player.stop(); confetti(); Sfx.win(); }
   $app.innerHTML = `
   <section class="mode-end">
     <p class="kicker">C'est le son de qui ?</p>
@@ -159,12 +191,13 @@ function renderWhoEnd() {
     <ul class="whose">
       ${(E.songs || []).map((s) => `<li><img src="${img(s.cover)}" alt="" /><div class="ellipsis"><b>${h(s.title)}</b><span class="dim">${h(s.artist)}</span></div><span>${s.owners.length ? s.owners.map((id) => playerById(id)).filter(Boolean).map(dot).join(' ') : '<span class="dim">Intrus</span>'}</span></li>`).join('')}
     </ul>
-    <div class="end-actions">
-      ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
-      <button class="pill ghost" id="quit">Accueil</button>
-    </div>
+    ${endButtons()}
   </section>`;
-  bindModeEnd();
+  bindModeEnd(() => shareCard({
+    kicker: "C'est le son de qui ?", big: top ? top.name : '', sub: top ? `connaît le mieux nos goûts, avec ${top.score} points` : '',
+    rows: scores.map((s, k) => ({ rank: k + 1, title: s.name, tag: s.score + ' pts', good: k === 0 })),
+    foot: 'Et vous, vous vous connaissez vraiment ?', text: 'On a joué à « C’est le son de qui ? » sur HitVersus.', path: '/?jeu=qui',
+  }));
 }
 
 // =====================================================================
@@ -180,6 +213,8 @@ function renderBlind() {
     Player.play(b.song.key, b.totalMs + 4000, null, 8);
   }
   const placed = b.mySlot != null;
+  const landed = placed && L.blindLanded !== key; // le son vient de se poser : une seule animation
+  if (landed) L.blindLanded = key;
   const others = S.players.filter((p) => p.id !== S.you && b.playing.includes(p.id));
   $app.innerHTML = `
   <section class="blind">
@@ -197,16 +232,19 @@ function renderBlind() {
       </div>
       <ol class="slots">
         ${b.myBoard.map((s, i) => s
-          ? `<li class="slot full ${b.mySlot === i ? 'new' : ''}"><span class="rk">${i + 1}</span><img src="${img(s.cover)}" alt="" /><span class="ellipsis"><b>${h(s.title)}</b><small>${h(s.artist)}</small></span></li>`
+          ? `<li class="slot full ${b.mySlot === i ? 'new' : ''} ${b.mySlot === i && landed ? 'drop' : ''}"><span class="rk">${i + 1}</span><img src="${img(s.cover)}" alt="" /><span class="ellipsis"><b>${h(s.title)}</b><small>${h(s.artist)}</small></span></li>`
           : `<li class="slot"><span class="rk">${i + 1}</span>${placed ? '<span class="dim small">libre</span>' : `<button class="place" data-slot="${i}">Placer ici</button>`}</li>`).join('')}
       </ol>
     </div>
   </section>`;
   $app.querySelectorAll('[data-slot]').forEach((btn) => (btn.onclick = async () => {
     $app.querySelectorAll('[data-slot]').forEach((x) => (x.disabled = true));
+    Sfx.lock();
     const r = await call('place', { slot: +btn.dataset.slot });
     if (r.error) { toast(r.error, 'error'); renderBlind(); }
   }));
+  if (landed) Fx.burst($app.querySelector('.slot.drop'), ['#fff', '#ffd166'], 18);
+  if (!placed) Fx.countdown(b.endsMs); else Fx.countdown(null);
 }
 
 function renderBlindEnd() {
@@ -216,7 +254,7 @@ function renderBlindEnd() {
   Backdrop.set(mine && mine.board[0] && mine.board[0].cover);
   if (L.endFor !== S.code + 'aveugle') {
     L.endFor = S.code + 'aveugle';
-    confetti();
+    confetti(); Sfx.win();
     if (mine && mine.board[0]) Player.play(mine.board[0].key, 30000, null, 0);
   }
   const col = (bd, big) => `
@@ -233,338 +271,31 @@ function renderBlindEnd() {
     <details class="howto"><summary>L'ordre dans lequel les sons sont arrivés</summary>
       <ol>${E.order.map((s) => `<li>${h(s.title)} <span class="dim">· ${h(s.artist)}</span></li>`).join('')}</ol>
     </details>
-    <div class="end-actions">
-      ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
-      <button class="pill ghost" id="quit">Accueil</button>
-    </div>
+    ${endButtons()}
   </section>`;
-  bindModeEnd();
+  bindModeEnd(() => shareCard({
+    kicker: "Classement à l'aveugle", big: S.preset ? S.preset.name : 'Mon top 10', sub: 'Classé sans savoir ce qui venait après',
+    rows: (mine ? mine.board : []).map((s, k) => ({ rank: k + 1, cover: s && s.cover, title: s ? s.title : '', artist: s ? s.artist : '' })),
+    foot: 'Tu aurais mis quoi en premier ?', text: 'Mon classement à l’aveugle sur HitVersus. Tu aurais mis quoi en premier ?', path: '/?jeu=aveugle',
+  }));
 }
 
-function bindModeEnd() {
+// Boutons de fin de partie, les mêmes pour tous les jeux
+function endButtons() {
+  return `
+    <div class="end-actions">
+      <button class="pill" id="shareMode">Partager</button>
+      ${isHost() ? '<button class="pill" id="replay">Rejouer</button><button class="pill ghost" id="again">Salon</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
+      <button class="pill ghost" id="quit">Accueil</button>
+    </div>`;
+}
+function bindModeEnd(share) {
   const again = document.getElementById('again');
   if (again) again.onclick = () => call('lobby');
   const rp = document.getElementById('replay');
   if (rp) rp.onclick = () => replay(rp);
   const quit = document.getElementById('quit');
   if (quit) quit.onclick = () => leave();
-}
-
-// =====================================================================
-// 1 seconde
-// =====================================================================
-// Lecteur d'extrait précis : joue exactement « sec » secondes à partir de « offset », puis coupe net.
-const Snip = {
-  token: null,
-  playing: false,
-  async play(key, offset, sec) {
-    if (!key) return;
-    const token = {};
-    this.token = token;
-    Player.stop();
-    const src = Player.get(key);
-    const a = Player.touch ? Player.getMain() : src;
-    await Player.ensureSrc(key, src);
-    if (this.token !== token) return;
-    if (a !== src && a.src !== src.src) a.src = src.src;
-    a.volume = volume;
-    Player.cur = a;
-    Player.curKey = key;
-    // on attend que le fichier soit prêt et placé au bon endroit avant de lancer : la seconde doit être entière
-    if (a.readyState < 1) await new Promise((res) => { a.addEventListener('loadedmetadata', res, { once: true }); setTimeout(res, 4000); });
-    if (this.token !== token) return;
-    let from = offset;
-    if (isFinite(a.duration) && a.duration > 0 && from + sec > a.duration) from = Math.max(0, a.duration - sec);
-    try { a.currentTime = from; } catch {}
-    if (a.seeking || a.readyState < 3) await new Promise((res) => { const done = () => res(); a.addEventListener('canplay', done, { once: true }); a.addEventListener('seeked', done, { once: true }); setTimeout(res, 2500); });
-    if (this.token !== token) return;
-    try { await a.play(); } catch (e) { if (e.name === 'NotAllowedError') showUnlock(); return; }
-    if (this.token !== token) return;
-    // la durée se compte depuis la position réelle de départ (le navigateur ne se place pas toujours pile)
-    const startPos = a.currentTime;
-    const end = startPos + sec;
-    const startedAt = performance.now();
-    this.playing = true;
-    secProgress(0, sec);
-    // coupe pile à la fin : selon la position du son, ou selon l'horloge si le son avance mal.
-    // Un minuteur fait la coupure (les animations peuvent être ralenties par le navigateur), l'anneau suit à part.
-    let over = false;
-    const check = () => {
-      if (over) return true;
-      if (this.token !== token) { over = true; clearInterval(iv); return true; }
-      const t = a.currentTime;
-      const elapsed = (performance.now() - startedAt) / 1000;
-      if (t >= end || elapsed >= sec + 0.05 || a.paused) {
-        over = true;
-        clearInterval(iv);
-        a.pause();
-        this.playing = false;
-        secProgress(1, sec, true);
-        return true;
-      }
-      return false;
-    };
-    const iv = setInterval(check, 20);
-    const tick = () => {
-      if (check()) return;
-      const elapsed = (performance.now() - startedAt) / 1000;
-      secProgress(Math.min(1, Math.max(a.currentTime - startPos, elapsed) / sec), sec);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  },
-  stop() {
-    this.token = null;
-    this.playing = false;
-    Player.stop();
-  },
-};
-
-// barre de l'extrait : 10 cases (une par seconde), la lecture avance sur les cases débloquées
-function secProgress(f, sec, done) {
-  const el = document.getElementById('secStrip');
-  if (!el) return;
-  const max = Number(el.dataset.max) || 10;
-  el.style.setProperty('--p', done ? 0 : (f * sec) / max);
-  el.classList.toggle('on', !done);
-}
-
-const secPts = (sec) => Math.max(2, 22 - 2 * sec);
-
-// petits sons de jeu, fabriqués à la volée (rien à télécharger)
-const Sfx = {
-  ctx: null,
-  get() {
-    try {
-      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-    } catch { return null; }
-    return this.ctx;
-  },
-  tone(freq, start, dur, type, gain, slideTo) {
-    const c = this.get();
-    if (!c) return;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    const t = c.currentTime + start;
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-    const v = Math.max(0.0001, gain * (typeof volume === 'number' ? volume : 0.8));
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(v, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(c.destination);
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  },
-  ok() { this.tone(784, 0, 0.14, 'triangle', 0.22); this.tone(1175, 0.09, 0.26, 'triangle', 0.22); },
-  ko() { this.tone(220, 0, 0.2, 'square', 0.06, 140); },
-  close() { this.tone(523, 0, 0.12, 'triangle', 0.14); },
-};
-
-// éclair de couleur sur tout l'écran (rouge si faux, vert si juste)
-function secFlash(kind) {
-  const el = document.createElement('div');
-  el.className = 'sec-flash ' + kind;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 700);
-}
-
-function secPlayers(q, res) {
-  const byId = Object.fromEntries(q.players.map((x) => [x.id, x]));
-  return `<ul class="sec-list">${(S.scores || []).map((sc) => {
-    const p = playerById(sc.id) || sc;
-    const x = byId[sc.id];
-    const st = !x ? '' : x.found ? `<span class="ok">✓ trouvé en ${x.sec} s${x.first ? ', le premier' : ''}</span>` : x.passed ? '<span class="dim">a passé</span>' : res ? '<span class="dim">pas trouvé</span>' : `<span class="dim">cherche… ${x.sec > 1 ? `(${x.sec} s)` : ''}</span>`;
-    return `<li>${dot(p)}<span class="small">${st}</span><b>${sc.score}${x && x.found && res ? ` <small class="ok">+${x.pts}</small>` : ''}</b></li>`;
-  }).join('')}</ul>`;
-}
-
-function renderSecond() {
-  const q = S.sec;
-  if (!q) return;
-  const view = q.id + ':' + q.status;
-  const me = q.me || { sec: 1, found: false, passed: false };
-  // préchargement : le son en cours et le suivant
-  Player.preload([q.audio, q.nextAudio].filter(Boolean));
-
-  // même manche, même étape : on met juste à jour les infos qui bougent (la barre de saisie ne bouge pas)
-  if (L.secView === view && document.getElementById('secGame')) return secPatch(q, me);
-  L.secView = view;
-
-  if (q.status === 'reveal') {
-    Snip.stop();
-    Backdrop.set(q.song.cover);
-    Player.play(q.audio, 5000, null, q.offset);
-    $app.innerHTML = `
-    <section class="secgame sec-answer" id="secGame">
-      <div class="who-top"><p class="dim">Son ${q.index + 1} sur ${q.total}</p></div>
-      <div class="sec-reveal">
-        <img class="sec-cover" src="${img(q.song.cover)}" alt="" onerror="this.src='${PH}'" />
-        <div>
-          <p class="dim">${me.found ? `Bien joué, trouvé en ${me.sec} s · +${me.pts} points` : 'C’était'}</p>
-          <h1 class="big">${h(q.song.title)}</h1>
-          <p class="artist">${h(q.song.artist)}</p>
-          ${q.players.length > 1 ? secPlayers(q, true) : ''}
-          <p class="dim small">${q.index + 1 < q.total ? 'Son suivant dans un instant…' : 'Résultats dans un instant…'}</p>
-        </div>
-      </div>
-    </section>`;
-    return;
-  }
-
-  Backdrop.set(null);
-  $app.innerHTML = `
-  <section class="secgame" id="secGame">
-    <div class="who-top">
-      <p class="dim">Son ${q.index + 1} sur ${q.total}${S.preset ? ' · ' + h(S.preset.name) : ''}</p>
-      <div id="secBar"></div>
-    </div>
-    <div class="sec-main">
-      <div class="sec-head">
-        <span class="sec-num" id="secNum">${me.sec}<small>s</small></span>
-        <span class="sec-sub" id="secSub">vaut ${secPts(me.sec)} pts</span>
-      </div>
-      <button class="sec-strip" id="secStrip" data-max="${q.max}" type="button" aria-label="Réécouter l'extrait">
-        ${Array.from({ length: q.max }, (_, i) => `<span class="${i < me.sec ? 'on' : ''}"></span>`).join('')}
-        <i class="sec-head-play"></i>
-      </button>
-      <div class="sec-tools" id="secTools">
-        <button class="pill ghost" id="secReplay" type="button">▶ Réécouter</button>
-        <button class="pill" id="secMore" type="button">+1 s</button>
-      </div>
-      <form class="sec-form" id="secForm" autocomplete="off">
-        <input class="field" id="secInput" maxlength="80" placeholder="Tape le titre du son…" aria-label="Titre du son" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" />
-        <button class="pill" type="submit">OK</button>
-      </form>
-      <p class="sec-fb" id="secFb" aria-live="polite"></p>
-      <button class="textbtn sec-pass" id="secPass" type="button">Je passe</button>
-      <div id="secPlayers"></div>
-    </div>
-  </section>`;
-
-  const input = document.getElementById('secInput');
-  const form = document.getElementById('secForm');
-  const fb = (txt, cls) => {
-    const el = document.getElementById('secFb');
-    if (!el) return;
-    el.textContent = txt;
-    el.className = 'sec-fb ' + (cls || '');
-    void el.offsetWidth; // relance l'animation même si le message est le même
-    el.classList.add('pop');
-  };
-  const replay = () => { const m = (S.sec && S.sec.me) || me; Snip.play(q.audio, q.offset, m.sec); input.focus({ preventScroll: true }); };
-  document.getElementById('secStrip').onclick = replay;
-  document.getElementById('secReplay').onclick = replay;
-  document.getElementById('secMore').onclick = async () => {
-    const r = await call('sExtend', { id: q.id });
-    if (r.error) return toast(r.error, 'error');
-    Snip.play(q.audio, q.offset, r.sec);
-    input.focus({ preventScroll: true });
-  };
-  document.getElementById('secPass').onclick = async () => {
-    const r = await call('sPass', { id: q.id });
-    if (r.error) toast(r.error, 'error');
-  };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    Sfx.get(); // le son du jeu se débloque sur ce geste
-    const r = await call('sGuess', { id: q.id, text });
-    if (r.error) return fb(r.error, 'ko');
-    form.classList.remove('shake', 'good', 'near');
-    void form.offsetWidth;
-    if (r.result === 'ok') {
-      Sfx.ok();
-      secFlash('ok');
-      form.classList.add('good');
-      fb(`Trouvé ! +${r.pts} points`, 'ok');
-      return;
-    }
-    if (r.result === 'close') {
-      // presque : on garde le texte pour corriger l'orthographe
-      Sfx.close();
-      form.classList.add('near');
-      fb('Presque ! Vérifie l’orthographe.', 'close');
-      return;
-    }
-    // faux : le texte s'efface, petit bruit, ça tremble et ça rougit
-    Sfx.ko();
-    secFlash('ko');
-    form.classList.add('shake');
-    input.value = '';
-    fb(r.result === 'artist' ? 'C’est l’artiste ! Il faut le titre du son.' : 'Non, essaie encore.', r.result === 'artist' ? 'close' : 'ko');
-  };
-
-  // l'extrait part tout de suite, pas de décompte
-  L.secStartAt = 0;
-  clearInterval(L.secCount);
-  if (!me.found && !me.passed) Snip.play(q.audio, q.offset, me.sec);
-  document.getElementById('secBar').innerHTML = timeBar(q.endsMs, q.totalMs);
-  if (Player.touch) input.focus({ preventScroll: true }); else input.focus();
-  secPatch(q, me);
-}
-
-// mise à jour sans redessiner (on garde ce qui est tapé dans la barre)
-function secPatch(q, me) {
-  const done = me.found || me.passed;
-  const num = document.getElementById('secNum');
-  if (num) num.innerHTML = `${me.sec}<small>s</small>`;
-  const sub = document.getElementById('secSub');
-  if (sub) sub.textContent = me.found ? `+${me.pts} points` : me.passed ? 'Passé' : `vaut ${secPts(me.sec)} pts`;
-  const strip = document.getElementById('secStrip');
-  if (strip) [...strip.querySelectorAll('span')].forEach((x, i) => x.classList.toggle('on', i < me.sec));
-  const more = document.getElementById('secMore');
-  if (more) {
-    more.disabled = done || me.sec >= q.max;
-    more.textContent = me.sec >= q.max ? 'Maximum' : `+1 s · ${secPts(me.sec + 1)} pts`;
-  }
-  const form = document.getElementById('secForm');
-  if (form) form.classList.toggle('hidden', done);
-  const pass = document.getElementById('secPass');
-  if (pass) pass.classList.toggle('hidden', done);
-  if (me.found) { const fbEl = document.getElementById('secFb'); if (fbEl && !fbEl.classList.contains('ok')) { fbEl.textContent = `Trouvé ! +${me.pts} points`; fbEl.className = 'sec-fb ok'; } }
-  const wait = q.players.filter((x) => !x.found && !x.passed && x.id !== S.you).length;
-  if (done) {
-    const fbEl = document.getElementById('secFb');
-    if (fbEl && me.passed) { fbEl.textContent = wait ? 'On attend les autres…' : ''; fbEl.className = 'sec-fb'; }
-    else if (fbEl && me.found && wait) fbEl.textContent = `Trouvé ! +${me.pts} points. On attend les autres…`;
-  }
-  const pl = document.getElementById('secPlayers');
-  if (pl) pl.innerHTML = q.players.length > 1 || (S.scores || []).length > 1 ? secPlayers(q, false) : '';
-}
-
-function renderSecondEnd() {
-  const E = S.secEnd || { songs: [] };
-  const scores = S.scores || [];
-  const top = scores[0];
-  const multi = scores.length > 1;
-  Snip.stop();
-  const found = (sid) => E.songs.filter((s) => (s.results.find((r) => r.id === sid) || {}).found).length;
-  const meId = S.you;
-  Backdrop.set(E.songs[0] && E.songs[0].cover);
-  if (L.endFor !== S.code + 'seconde') { L.endFor = S.code + 'seconde'; confetti(); }
-  $app.innerHTML = `
-  <section class="mode-end">
-    <p class="kicker">1 seconde${S.preset ? ' · ' + h(S.preset.name) : ''}</p>
-    <h1 class="mega">${multi ? h(top.name) : `${top ? top.score : 0} points`}</h1>
-    <p class="lede">${multi ? `a la meilleure oreille, avec ${top.score} points.` : `${found(meId)} son${found(meId) > 1 ? 's' : ''} trouvé${found(meId) > 1 ? 's' : ''} sur ${E.songs.length}.`}</p>
-    ${multi ? `<ol class="end-scores">
-      ${scores.map((s, i) => `<li><span class="rk">${i + 1}</span>${dot(playerById(s.id) || s)}<span class="dim small">${found(s.id)}/${E.songs.length} trouvés</span><b>${s.score} pts</b></li>`).join('')}
-    </ol>` : ''}
-    <h2 class="h2" style="margin-top:36px">Les sons de la partie</h2>
-    <ul class="whose sec-songs">
-      ${E.songs.map((s) => `<li><img src="${img(s.cover)}" alt="" /><div class="ellipsis"><b>${h(s.title)}</b><span class="dim">${h(s.artist)}</span></div><span class="sec-res">${s.results.map((r) => {
-        const p = playerById(r.id) || { name: '?', color: '#888' };
-        return `<span class="who ${r.found ? '' : 'miss'}" style="--c:${p.color}" title="${h(p.name)}"><i></i>${multi ? h(p.name) + ' ' : ''}${r.found ? `${r.sec} s` : '✗'}</span>`;
-      }).join('')}</span></li>`).join('')}
-    </ul>
-    <div class="end-actions">
-      ${isHost() ? '<button class="pill" id="again">Rejouer</button>' : '<span class="dim">Le maître du jeu peut relancer une partie.</span>'}
-      <button class="pill ghost" id="quit">Accueil</button>
-    </div>
-  </section>`;
-  bindModeEnd();
+  const sh = document.getElementById('shareMode');
+  if (sh && share) sh.onclick = async () => { sh.disabled = true; try { await share(); } finally { sh.disabled = false; } };
 }

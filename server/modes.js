@@ -8,9 +8,11 @@ const WHO_RESULT_MS = 5500 * F;
 const PLACE_MS = 30000 * F; // classement à l'aveugle : temps pour placer un son
 const PLACE_PAUSE_MS = 1400 * F; // petit temps pour voir où le son a atterri
 const SEC_COUNTDOWN_MS = 0; // « 1 seconde » : l'extrait part tout de suite, sans décompte
-const SEC_ROUND_MS = 20000 * F; // temps maximum pour trouver un son
-const SEC_REVEAL_MS = 3000 * F; // réponse affichée avant le son suivant (court : ça s'enchaîne)
-const SEC_MAX = 10; // on peut rallonger l'extrait jusqu'à 10 secondes
+const SEC_ROUND_MS = 25000 * F; // temps maximum pour trouver un son
+const SEC_REVEAL_MS = 3200 * F; // réponse affichée avant le son suivant (court : ça s'enchaîne)
+// paliers d'écoute : 0,2 seconde pour commencer, puis de plus en plus long
+const SEC_LEVELS = [0.2, 1, 2, 4, 8, 15];
+const SEC_MULT = [6, 5, 4, 3, 2, 1]; // plus on trouve tôt, plus ça rapporte
 
 // Prépare des sons (extraits audio + pochettes) et les range dans le pool de la partie
 async function prepareSongs(room, tracks, ownersOf) {
@@ -374,8 +376,8 @@ class BlindRoom extends Room {
 }
 
 // =====================================================================
-// 1 seconde
-// Un son passe pendant 1 seconde : on tape son titre. +1 s pour réentendre plus long, mais moins de points.
+// 0,2 seconde (mode « seconde »)
+// Un son passe pendant 0,2 seconde : on tape l'artiste, le titre, ou les deux. Bloqué ? On écoute plus long.
 // =====================================================================
 const crypto = require('crypto');
 
@@ -421,8 +423,56 @@ function checkGuess(guess, song) {
   if (a && (g === a || lev(nospace(g), nospace(a)) <= 1)) return 'artist';
   return null;
 }
-const secPoints = (sec) => Math.max(2, 22 - 2 * sec); // 1 s = 20, 2 s = 18… 10 s = 2 : chaque seconde ajoutée coûte 2 points
-const SEC_FIRST_BONUS = 2; // à plusieurs, le premier qui trouve
+// Nom d'artiste « nettoyé »
+function normArtist(x) {
+  return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' et ').replace(/\$/g, 's').replace(/['’`.]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').replace(/^(the|le|la|les) /, '').trim();
+}
+// tous les noms acceptés : le nom complet, et chaque artiste d'un morceau à plusieurs
+function artistNames(artist) {
+  const out = new Set([normArtist(artist)]);
+  for (const a of String(artist || '').split(/,|;| & | x | feat\.? | ft\.? /i)) { const n = normArtist(a); if (n.length >= 2) out.add(n); }
+  out.delete('');
+  return [...out];
+}
+const squash = (x) => x.replace(/ /g, '');
+function sameName(g, n) {
+  if (squash(g) === squash(n)) return true;
+  const tol = n.length <= 4 ? 0 : n.length <= 8 ? 1 : 2;
+  return tol > 0 && lev(squash(g), squash(n)) <= tol;
+}
+// Ce qui a été tapé contient-il l'artiste, le titre, ou les deux ?
+function matchParts(guess, song) {
+  const g = normArtist(guess);
+  const out = { artist: false, title: false, close: false };
+  if (!g) return out;
+  const names = artistNames(song.artist);
+  const t = normTitle(song.title);
+  let rest = null; // ce qui reste une fois l'artiste retiré
+  for (const n of names) {
+    if (sameName(g, n)) { out.artist = true; rest = ''; break; }
+    if (n.length >= 3 && (' ' + g + ' ').includes(' ' + n + ' ')) { out.artist = true; rest = (' ' + g + ' ').replace(' ' + n + ' ', ' ').trim(); break; }
+  }
+  // titre et artiste identiques (album éponyme) : les deux d'un coup
+  if (t && squash(g) === squash(t)) { out.title = true; return out; }
+  const r = checkGuess(guess, song);
+  // un artiste exact ne compte pas pour un titre « à peu près »
+  if (r === 'ok' && rest !== '') out.title = true;
+  if (!out.title && rest) {
+    const r2 = checkGuess(rest.replace(/^(de|par|by) | (de|par|by)$/g, ''), song);
+    if (r2 === 'ok') out.title = true;
+    else if (r2 === 'close') out.close = true;
+  }
+  // les deux tapés, avec une faute dans l'artiste : on retire le titre et on regarde ce qui reste
+  if (out.title && !out.artist && t && (' ' + g + ' ').includes(' ' + t + ' ')) {
+    const left = (' ' + g + ' ').replace(' ' + t + ' ', ' ').trim().replace(/^(de|par|by) | (de|par|by)$/g, '');
+    if (left && names.some((n) => sameName(left, n))) out.artist = true;
+  }
+  if (!out.artist && !out.title) out.close = out.close || r === 'close' || names.some((n) => n.length >= 5 && lev(squash(g), squash(n)) <= (n.length <= 8 ? 2 : 3));
+  return out;
+}
+const SEC_FIRST_BONUS = 2; // à plusieurs, le premier qui trouve l'artiste ET le titre
 
 class SecondRoom extends Room {
   constructor(code, opts, emit) {
@@ -486,12 +536,12 @@ class SecondRoom extends Room {
     const key = this.sKeys[this.sIndex];
     const now = Date.now();
     const players = {};
-    for (const p of this.activePlayers()) players[p.id] = { sec: 1, found: false, passed: false, at: null, tries: 0, pts: 0 };
+    for (const p of this.activePlayers()) players[p.id] = { lvl: 0, artist: false, title: false, found: false, passed: false, at: null, tries: 0, pts: 0 };
     this.sr = {
       id: Math.random().toString(36).slice(2, 9),
       key,
       // passage de l'extrait (~30 s) : on évite le tout début, souvent un fondu
-      offset: 3 + Math.floor(Math.random() * 10),
+      offset: 2 + Math.floor(Math.random() * 8),
       status: 'listen',
       starts: now + SEC_COUNTDOWN_MS,
       ends: now + SEC_COUNTDOWN_MS + SEC_ROUND_MS,
@@ -512,33 +562,43 @@ class SecondRoom extends Room {
 
   extend(pid) {
     const me = this.playerOf(pid);
-    if (me.found || me.passed) return me.sec;
-    me.sec = Math.min(SEC_MAX, me.sec + 1);
+    if (me.found || me.passed) return me.lvl;
+    me.lvl = Math.min(SEC_LEVELS.length - 1, me.lvl + 1);
     this.emit(this);
-    return me.sec;
+    return me.lvl;
   }
 
+  // Artiste seul : 1 point. Titre seul : 1 point. Les deux : 3 points. Le tout multiplié selon le palier d'écoute.
   guessSecond(pid, text) {
     const me = this.playerOf(pid);
-    if (me.found || me.passed) return { result: me.found ? 'ok' : null };
-    const t = String(text || '').slice(0, 80);
-    if (!t.trim()) return { result: null };
+    if (me.found || me.passed) return { artist: false, title: false, done: true, gained: 0 };
+    const t = String(text || '').slice(0, 100);
+    if (!t.trim()) return { artist: false, title: false, gained: 0 };
     me.tries++;
-    const res = checkGuess(t, this.pool.get(this.sr.key));
-    if (res === 'ok') {
+    const song = this.pool.get(this.sr.key);
+    const res = matchParts(t, song);
+    const newArtist = res.artist && !me.artist;
+    const newTitle = res.title && !me.title;
+    const mult = SEC_MULT[me.lvl];
+    let gained = 0;
+    if (newArtist) { me.artist = true; gained += mult; }
+    if (newTitle) { me.title = true; gained += mult; }
+    let first = false;
+    if (me.artist && me.title && !me.found) {
       me.found = true;
       me.at = Date.now() - this.sr.starts;
-      me.pts = secPoints(me.sec);
-      // premier à trouver (à plusieurs) : petit bonus
-      if (!this.sr.firstId && Object.keys(this.sr.players).length > 1) { this.sr.firstId = pid; me.pts += SEC_FIRST_BONUS; }
+      gained += mult;
+      if (!this.sr.firstId && Object.keys(this.sr.players).length > 1) { this.sr.firstId = pid; gained += SEC_FIRST_BONUS; first = true; }
+    }
+    if (gained) {
+      me.pts += gained;
       const p = this.players.get(pid);
-      if (p) p.score += me.pts;
+      if (p) p.score += gained;
       this.checkRoundDone();
-      this.emit(this);
-      return { result: 'ok', pts: me.pts };
     }
     this.emit(this);
-    return { result: res };
+    return { artist: newArtist, title: newTitle, done: me.found, gained, pts: me.pts, first,
+      already: !newArtist && !newTitle && (res.artist || res.title), close: !newArtist && !newTitle && res.close };
   }
 
   pass(pid) {
@@ -608,9 +668,12 @@ class SecondRoom extends Room {
         startsInMs: Math.max(0, r.starts - now),
         endsMs: Math.max(0, r.ends - now),
         totalMs: SEC_ROUND_MS,
-        max: SEC_MAX,
+        levels: SEC_LEVELS,
+        mults: SEC_MULT,
         me: r.players[pid] || null,
-        players: Object.entries(r.players).map(([id, x]) => ({ id, found: x.found, passed: x.passed, sec: x.sec, pts: x.found ? x.pts : 0, first: r.firstId === id })),
+        // ce que J'AI déjà trouvé, et seulement ça
+        got: { artist: r.players[pid]?.artist ? this.pool.get(r.key).artist : null, title: r.players[pid]?.title ? this.pool.get(r.key).title : null },
+        players: Object.entries(r.players).map(([id, x]) => ({ id, found: x.found, artist: x.artist, title: x.title, passed: x.passed, lvl: x.lvl, pts: x.pts, first: r.firstId === id })),
       };
       if (r.status === 'reveal') {
         st.sec.song = this.song(r.key);
@@ -621,9 +684,10 @@ class SecondRoom extends Room {
     if (this.phase === 'end') {
       st.scores = this.scoreList();
       st.secEnd = {
+        levels: SEC_LEVELS,
         songs: this.sHistory.map((x) => ({
           ...this.song(x.key),
-          results: Object.entries(x.players).map(([id, y]) => ({ id, found: y.found, sec: y.sec, pts: y.pts, first: x.firstId === id })),
+          results: Object.entries(x.players).map(([id, y]) => ({ id, found: y.found, artist: y.artist, title: y.title, lvl: y.lvl, pts: y.pts, first: x.firstId === id })),
         })),
       };
     }
@@ -631,4 +695,4 @@ class SecondRoom extends Room {
   }
 }
 
-module.exports = { WhoRoom, BlindRoom, SecondRoom, checkGuess, normTitle };
+module.exports = { WhoRoom, BlindRoom, SecondRoom, checkGuess, normTitle, matchParts };

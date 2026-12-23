@@ -63,6 +63,7 @@ const volInput = document.getElementById('volume');
 volInput.value = volume;
 volInput.addEventListener('input', () => {
   volume = +volInput.value;
+  if (Sfx.bus) Sfx.get();
   store.set('sc-vol', volume);
   if (Player.cur) Player.cur.volume = volume;
 });
@@ -574,6 +575,7 @@ function showUnlock() {
   u.classList.remove('hidden');
   u.querySelector('button').onclick = () => {
     u.classList.add('hidden');
+    if (S && S.mode === 'seconde') { Sfx.get(); return Snip.again(); }
     if (L.stage === 'reel' && S && S.match) Player.play(S.match.songs[L.reelIdx].key, 5000);
   };
 }
@@ -661,19 +663,19 @@ const Timeline = {
 const urlRoom = new URLSearchParams(location.search).get('r');
 // Lien direct vers un jeu depuis les pages de présentation : /?jeu=qui
 const urlGame = new URLSearchParams(location.search).get('jeu');
-if (['tournoi', 'qui', 'aveugle', 'seconde'].includes(urlGame)) {
+const urlPack = new URLSearchParams(location.search).get('pack');
+if (['tournoi', 'qui', 'aveugle', 'seconde', 'feat'].includes(urlGame)) {
   L.homeMode = urlGame;
   history.replaceState(null, '', '/');
 }
 // Lien direct vers un pack depuis les pages « Tournoi Rap FR », etc. : /?pack=rap-fr
 const packSlug = (label) => label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const urlPack = new URLSearchParams(location.search).get('pack');
 if (urlPack) {
   const found = DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label }))
     .concat(ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label })))
     .find((x) => packSlug(x.label) === urlPack);
-  if (found) { L.homePack = found; L.homeMode = 'tournoi'; }
+  if (found) { L.homePack = found; if (!['aveugle', 'seconde'].includes(urlGame)) L.homeMode = 'tournoi'; }
   history.replaceState(null, '', '/');
 }
 
@@ -715,10 +717,14 @@ socket.on('state', (st) => {
   if (st.notice) toast(st.notice.text, st.notice.type);
   if (prevPhase !== st.phase) {
     L.sig = null;
+    Fx.countdown(null);
+    L.enter = true;
+    if (!st.notice) document.getElementById('toast').className = 'toast';
     if (st.phase !== 'playing') { Player.stop(); Timeline.stop(); }
   }
   if (location.search.includes('r=') && st.code) history.replaceState(null, '', '/?r=' + st.code);
   render();
+  if (L.enter) { L.enter = false; Fx.enter($app.firstElementChild); }
 });
 
 function render() {
@@ -728,6 +734,7 @@ function render() {
   if (S.phase === 'preparing') return renderPrep();
   if (S.mode === 'qui') return S.phase === 'end' ? renderWhoEnd() : renderWho();
   if (S.mode === 'aveugle') return S.phase === 'end' ? renderBlindEnd() : renderBlind();
+  if (S.mode === 'feat') return S.phase === 'end' ? renderFeatEnd() : renderFeat();
   if (S.mode === 'seconde') return S.phase === 'end' ? renderSecondEnd() : renderSecond();
   if (S.phase === 'playing') return renderGame();
   if (S.phase === 'end') return renderEnd();
@@ -738,6 +745,12 @@ document.getElementById('logo').addEventListener('click', (e) => {
   e.preventDefault();
   if (confirm('Quitter le salon ?')) leave();
 });
+// ce que le navigateur du maître du jeu doit préparer avant de lancer (intrus, artistes de départ)
+async function startData() {
+  if (S.mode === 'qui') { toast('Préparation des intrus…'); return { decoys: await loadDecoys() }; }
+  if (S.mode === 'feat') { toast('On choisit les artistes…'); return { starters: await Feat.starters((S.featSet || {}).style).catch(() => []) }; }
+  return {};
+}
 async function leave() {
   await call('leave');
   store.del('sc-session');
@@ -754,8 +767,7 @@ async function replay(btn) {
   Player.stop();
   const l = await call('lobby');
   if (l && l.error) { toast(l.error, 'error'); if (btn) btn.disabled = false; return; }
-  let data = {};
-  if (S.mode === 'qui') { toast('Préparation des intrus…'); data = { decoys: await loadDecoys() }; }
+  const data = await startData();
   unlockAudio();
   const r = await call('start', data);
   if (r && r.error) toast(r.error, 'error');
@@ -832,7 +844,8 @@ const HOME_TEXT = {
   tournoi: { t: ['Vos playlists.', 'Un seul son.'], l: "Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout." },
   qui: { t: ["C'est le son", 'de qui ?'], l: 'Chacun met sa playlist. Un son passe : devine à qui il appartient.' },
   aveugle: { t: ['Classe-les', "à l'aveugle."], l: '10 sons arrivent un par un. Place chacun de 1 à 10 sans savoir ce qui vient après.' },
-  seconde: { t: ['1 seconde.', 'Trouve le son.'], l: "Un son passe pendant 1 seconde. Tape son titre. Pas d'idée ? +1 seconde, mais moins de points." },
+  seconde: { t: ['0,2 seconde.', 'Trouve le son.'], l: "Un son passe, à peine le temps de cligner des yeux. Trouve l'artiste, le titre, ou les deux." },
+  feat: { t: ['Battle', 'de Feat.'], l: "Un artiste. Trouve quelqu'un qui a fait un feat avec lui, et passe la balle. Celui qui sèche est éliminé." },
 };
 
 function renderHome() {
@@ -873,20 +886,28 @@ function renderHome() {
       <div><b>3</b><p>2 points par bonne réponse. Et 1 point chaque fois que ton son piège quelqu'un.</p></div>
     </div>
     ${howToPlaylists()}
+  </section>` : L.homeMode === 'feat' ? `
+  <section class="presets mode-info">
+    <div class="steps">
+      <div><b>Ninho</b><p>Le jeu donne un artiste de départ : rap FR, rap US ou pop.</p></div>
+      <div><b>Niska</b><p>À toi de citer quelqu'un qui a fait un feat avec lui. Le jeu trouve le morceau et le joue : c'est la preuve.</p></div>
+      <div><b>Booba</b><p>Au joueur suivant de trouver un feat avec Niska, et ainsi de suite. Trop lent ou à sec, tu sors. Le dernier debout gagne.</p></div>
+    </div>
+    <p class="help" style="margin-top:18px">De 2 à 4 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible pour battre ton record.</p>
   </section>` : packHome ? `
   <section class="presets">
     ${L.homeMode === 'seconde' ? `
     <div class="steps sec-steps">
-      <div><b>1 s</b><p>Le son passe pendant une seconde. Tape son titre, les petites fautes sont acceptées.</p></div>
-      <div><b>+1</b><p>Pas d'idée ? Rallonge d'une seconde, jusqu'à 10. 20 points à 1 s, puis 2 de moins par seconde ajoutée. Le premier qui trouve gagne 2 points de plus.</p></div>
-      <div><b>20 s</b><p>Au plus 20 secondes par son, et on passe au suivant dès que tout le monde a trouvé. Seul ou jusqu'à 4.</p></div>
+      <div><b>0,2 s</b><p>C'est tout ce que tu entends au début. Ensuite tu peux écouter 1, 2, 4, 8 puis 15 secondes.</p></div>
+      <div><b>1, 1, 3</b><p>L'artiste vaut 1 point, le titre 1 point, les deux 3 points. Les petites fautes passent.</p></div>
+      <div><b>×6</b><p>Tes points sont multipliés par 6 à 0,2 seconde, puis de moins en moins : ×5, ×4, ×3, ×2, ×1.</p></div>
     </div>` : ''}
     <button class="daily" data-kind="${theme.kind}" data-id="${theme.id}">
       <img class="daily-img" data-cover-key="${theme.kind === 'decade' ? 'decade-' : 'genre-'}${theme.id}" alt="" />
       <span class="daily-text">
         <span class="daily-kicker">Thème du jour</span>
         <span class="mega daily-name">${h(theme.label)}</span>
-        <span class="lede">${L.homeMode === 'seconde' ? '10 sons de ce thème à trouver en 1 seconde. Un nouveau thème chaque jour.' : '10 sons de ce thème, un par un. Un nouveau thème chaque jour.'}</span>
+        <span class="lede">${L.homeMode === 'seconde' ? '10 sons de ce thème à reconnaître en 0,2 seconde. Un nouveau thème chaque jour.' : '10 sons de ce thème, un par un. Un nouveau thème chaque jour.'}</span>
         <span class="pill daily-go">Jouer ce thème</span>
       </span>
     </button>
@@ -980,14 +1001,14 @@ function renderHome() {
   document.getElementById('homeForm').onsubmit = (e) => {
     e.preventDefault();
     if (document.getElementById('code').value.trim().length === 4) return join();
-    if (L.homeMode === 'tournoi' && L.homePack) { const pk = L.homePack; L.homePack = null; return startPreset(pk.kind, String(pk.id)); }
+    if ((L.homeMode === 'tournoi' || PACK_MODES.includes(L.homeMode)) && L.homePack) { const pk = L.homePack; L.homePack = null; return startPreset(pk.kind, String(pk.id)); }
     const n = getName();
     if (n) enter('create', { name: n, mode: L.homeMode });
   };
   const soloBtn = document.getElementById('solo');
   if (soloBtn) soloBtn.onclick = () => { const n = getName(); if (n) enter('create', { name: n, solo: true, mode: L.homeMode }); };
   document.getElementById('join').onclick = join;
-  if (L.homeMode === 'tournoi' && L.homePack) document.getElementById('create').textContent = 'Tournoi ' + L.homePack.label;
+  if (L.homePack && (L.homeMode === 'tournoi' || PACK_MODES.includes(L.homeMode))) document.getElementById('create').textContent = (L.homeMode === 'tournoi' ? 'Tournoi ' : 'Jouer : ') + L.homePack.label;
   if (urlRoom) document.getElementById('create').textContent = 'Rejoindre le salon ' + urlRoom.toUpperCase();
   if (!name) $name.focus();
 }
@@ -1007,6 +1028,7 @@ function renderLobby() {
   const meP = me();
   const mode = S.mode || 'tournoi';
   const ready = mode === 'qui' ? S.players.length >= 2 && S.players.every((p) => p.songs > 0)
+    : mode === 'feat' ? true
     : mode === 'aveugle' ? total >= 10
     : mode === 'seconde' ? total >= (S.secCount || 10)
     : (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
@@ -1018,7 +1040,7 @@ function renderLobby() {
   <section class="lobby">
     <div>
       ${S.solo
-        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">${mode === 'tournoi' ? 'Ajoute une ou plusieurs playlists, puis lance le tournoi.' : 'Choisis un pack tout prêt, ou ajoute tes playlists et tes artistes, puis lance la partie.'}</p>`
+        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">${mode === 'feat' ? 'Enchaîne le plus de feats possible avant de sécher.' : mode === 'tournoi' ? 'Ajoute une ou plusieurs playlists, puis lance le tournoi.' : 'Choisis un pack tout prêt, ou ajoute tes playlists et tes artistes, puis lance la partie.'}</p>`
         : `<p class="dim">Code du salon</p>
            <div class="lobby-code">${h(S.code)}</div>
            <button class="textbtn" id="copy">Copier le lien d'invitation</button>`}
@@ -1027,7 +1049,7 @@ function renderLobby() {
           <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
             <span class="swatch"></span>
             <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">maître du jeu</span>' : ''}
-            <span class="n">${S.preset ? (p.connected ? 'prêt' : '') : p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
+            <span class="n">${S.preset || mode === 'feat' ? (p.connected ? 'prêt' : '') : p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
           </li>`).join('')}
       </ul>
       ${!S.solo && free > 0 ? `<p class="help">Encore ${free} place${free > 1 ? 's' : ''}.</p>` : ''}
@@ -1037,25 +1059,25 @@ function renderLobby() {
       ${host && !S.solo ? `
       <div class="panel-block game-switch">
         <div class="modes in-lobby">${Object.entries(MODES).map(([k, m]) => `<button class="${k === mode ? 'on' : ''}" data-switch="${k}" type="button">${h(m.label)}</button>`).join('')}</div>
-        ${mode !== 'qui' ? `<div class="pack-actions">
+        ${mode !== 'qui' && mode !== 'feat' ? `<div class="pack-actions">
           <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
           ${S.preset ? '<button class="textbtn" id="clearPack">Mettre nos propres playlists</button>' : ''}
         </div>` : ''}
       </div>` : !S.solo ? `<p class="dim game-label">${h(MODES[mode].label)}</p>` : `
       <div class="panel-block game-switch">
         <p class="dim game-label">${h(MODES[mode].label)}</p>
-        <div class="pack-actions">
+        ${mode === 'feat' ? '' : `<div class="pack-actions">
           <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
           ${S.preset ? '<button class="textbtn" id="clearPack">Mettre mes propres playlists</button>' : ''}
-        </div>
+        </div>`}
       </div>`}
-      ${S.preset ? `
+      ${mode === 'feat' ? featPicker(host) : S.preset ? `
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
         <div>
-          <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : mode === 'seconde' ? '1 seconde' : 'Tournoi tout prêt'}</p>
+          <p class="dim">${mode === 'aveugle' ? "Classement à l'aveugle" : mode === 'seconde' ? '0,2 seconde' : 'Tournoi tout prêt'}</p>
           <h2 class="big">${h(S.preset.name.replace('Bracket du jour : ', ''))}</h2>
-          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. ${S.solo ? 'Classe-les de 1 à 10.' : 'Chacun fait son classement, puis on compare.'}` : mode === 'seconde' ? `${S.secCount || 10} sons tirés parmi ${total}, à trouver en 1 seconde.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`}${S.solo ? '' : ' Invite tes potes avec le code, ou lance tout seul.'}</p>
+          <p class="dim">${mode === 'aveugle' ? `10 sons tirés parmi ${total}. ${S.solo ? 'Classe-les de 1 à 10.' : 'Chacun fait son classement, puis on compare.'}` : mode === 'seconde' ? `${S.secCount || 10} sons tirés parmi ${total}, à reconnaître en 0,2 seconde.` : `${total} sons${S.preset.name.startsWith('Bracket du jour') ? ', le bracket du jour' : ''}.`}${S.solo ? '' : ' Invite tes potes avec le code, ou lance tout seul.'}</p>
         </div>
       </div>` : `
       <div class="panel-block">
@@ -1081,7 +1103,7 @@ function renderLobby() {
         </ul>` : ''}
       </div>`}
 
-      ${mode === 'aveugle' ? '' : `<div class="panel-block">
+      ${mode === 'aveugle' || mode === 'feat' ? '' : `<div class="panel-block">
         <h2 class="h2">${mode === 'qui' || mode === 'seconde' ? 'Nombre de sons' : 'Durée de la partie'}</h2>
         ${mode === 'qui' ? whoRoundsPicker(host) : mode === 'seconde' ? secCountPicker(host) : sizePicker(host)}
       </div>`}
@@ -1090,7 +1112,7 @@ function renderLobby() {
         ${host
           ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>${mode === 'tournoi' ? 'Lancer le tournoi' : 'Lancer la partie'}</button>
              <span class="dim">${mode === 'qui' && S.players.length < 2 ? 'Il faut au moins 2 joueurs : donne le code à tes potes.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
-          : `<span class="dim">Le maître du jeu lancera le tournoi quand tout le monde sera prêt.</span>`}
+          : `<span class="dim">Le maître du jeu lancera la partie quand tout le monde sera prêt.</span>`}
       </div>
     </div>
   </section>`;
@@ -1123,6 +1145,7 @@ function renderLobby() {
     $link.addEventListener('keydown', (e) => e.key === 'Enter' && add());
   }
   bindArtistPicker(keepA);
+  if (host && mode === 'feat') bindFeatPicker();
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
   if (host) $app.querySelectorAll('[data-rounds]').forEach((b) => (b.onclick = () => call('settings', { rounds: +b.dataset.rounds })));
@@ -1143,11 +1166,7 @@ function renderLobby() {
   if (start) start.onclick = async () => {
     start.disabled = true;
     unlockAudio();
-    let data = {};
-    if (S.mode === 'qui') {
-      toast('Préparation des intrus…');
-      data = { decoys: await loadDecoys() };
-    }
+    const data = await startData();
     const r = await call('start', data);
     if (r.error) { toast(r.error, 'error'); start.disabled = false; }
   };
@@ -1370,6 +1389,16 @@ function renderGame() {
   L.mouseMoved = false;
   bindGame(m);
   updateDynamic();
+  if (L.stage === 'result' && L.resultFx !== key) {
+    L.resultFx = key;
+    if (m.podium) podiumFx();
+    else {
+      // mes choix sont passés ? le son n'est pas le même
+      const mineOk = [...L.picks].some((k) => m.winners.includes(k));
+      if (mineOk) Sfx.part(); else Sfx.thud(0.8);
+      $app.querySelectorAll('.tile.win .art, .side.win .art').forEach((el, i) => setTimeout(() => { Fx.pop(el, 1.07); if (duel) Fx.burst(el, ['#fff', '#7dffb2'], 26, 1.4); }, i * 70));
+    }
+  }
 }
 
 // Défilement : les sons se posent un par un dans la grille ;
@@ -1458,7 +1487,7 @@ function tileView(s, m) {
     const tag = saved ? '<span class="tag saved">Qualifié par un joker</span>' : win ? '<span class="tag win">Qualifié</span>' : '<span class="tag out">Éliminé</span>';
     if (m.podium) {
       const r = podiumOrder(m).indexOf(s.key);
-      corner = `<span class="medal r${r + 1}">${r + 1}</span>`;
+      corner = `<span class="check" style="transform:none">${r + 1}</span>`;
       const t3 = r === 2 && !win ? '<span class="tag saved">Au repêchage</span>' : tag;
       foot = `<div>${t3}<span class="votes">${RANK_TXT[r]}${alone() ? '' : ` · ${n} pt${n > 1 ? 's' : ''}`}</span></div>`;
     } else foot = `<div>${tag}${alone() || saved ? '' : `<span class="votes">${n} vote${n > 1 ? 's' : ''}</span>`}</div>`;
@@ -1513,7 +1542,38 @@ function voteBar(m) {
   </div>`;
 }
 
+// Résultat du podium : trois marches qui montent du 3e au 1er, le 4e à côté. Toutes les pochettes restent en couleur.
+function podiumView(m) {
+  const order = podiumOrder(m).map((k) => m.songs.find((x) => x.key === k)).filter(Boolean);
+  const col = (s, r) => {
+    if (!s) return '';
+    const win = m.winners.includes(s.key), n = Math.floor(m.tally[s.key] || 0);
+    const st = win ? '<span class="pd-tag win">Qualifié</span>' : r === 2 ? '<span class="pd-tag saved">Repêchage</span>' : '<span class="pd-tag">Éliminé</span>';
+    return `<div class="pd-col p${r + 1} ${win ? 'win' : ''}" data-key="${h(s.key)}" style="--img:url('${img(s.cover).replace(/'/g, '%27')}')">
+      <img src="${img(s.cover)}" alt="" onerror="this.src='${PH}'" />
+      <div class="pd-step"><b class="pd-n">${r + 1}</b><span class="pd-t">${h(s.title)}</span><span class="pd-a ellipsis">${h(s.artist)}</span>${st}${alone() ? '' : `<small>${n} pt${n > 1 ? 's' : ''}</small>`}</div>
+    </div>`;
+  };
+  return `${m.randomTie ? '<p class="notice">Égalité parfaite : tirage au sort.</p>' : ''}
+  <div class="pd">${col(order[1], 1)}${col(order[0], 0)}${col(order[2], 2)}${col(order[3], 3)}</div>
+  <div class="result-line pd-line"><div id="cd"></div></div>`;
+}
+function podiumFx() {
+  [['.p4', 0], ['.p3', 120], ['.p2', 620], ['.p1', 1180]].forEach(([q, d]) => {
+    const el = $app.querySelector('.pd-col' + q);
+    if (!el) return;
+    Fx.anim(el, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'translateY(-3%)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: d, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' });
+    if (q !== '.p4') setTimeout(() => { if (el.isConnected) q === '.p1' ? Sfx.ok() : Sfx.thud(q === '.p2' ? 0.8 : 0.6); }, d + 180);
+    if (q === '.p1') setTimeout(() => { if (el.isConnected) Fx.burst(el.querySelector('img'), ['#fff', 'var(--accent)'], 24, 1.3); }, d + 260);
+  });
+}
+
 function gridView(m) {
+  if (m.podium && m.status === 'result') {
+    const top = m.songs.find((s) => s.key === podiumOrder(m)[0]);
+    if (top) Backdrop.set(top.cover);
+    return podiumView(m);
+  }
   const first = m.songs.find((s) => m.candidates.includes(s.key)) || m.songs[0];
   if (L.stage !== 'reel' && !Player.curKey) Backdrop.set(first.cover);
   return `${voteBar(m)}<div class="tiles ${m.podium || m.special === 'repechage' ? 'podium' : ''}">${m.songs.map((s) => tileView(s, m)).join('')}</div><p class="waiting" id="waiting"></p>`;
@@ -1647,6 +1707,9 @@ function togglePick(k) {
     if (needPicks(m) === 1) L.picks.clear();
     else if (L.picks.size >= needPicks(m)) return toast(m.podium ? `Ton podium est complet : ${W().retap} sur un son pour le retirer` : `Tu as déjà choisi ${needPicks(m)} sons, retire-en un d'abord`);
     L.picks.add(k);
+    const el = $app.querySelector(`[data-key="${CSS.escape(k)}"] .art`);
+    Fx.pop(el, 1.06);
+    if (S.round.stage !== 'duel') Sfx.lock();
   }
   sendDraft();
   // Duel : un clic suffit pour voter
@@ -1662,6 +1725,8 @@ async function submitVote() {
   if (L.picks.size !== needPicks(m)) return toast(m.podium ? `Classe ${needPicks(m)} sons` : `Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
   L.submitted = true;
   Player.stop();
+  Sfx.lock();
+  Fx.burst(S.round.stage === 'duel' ? $app.querySelector('.side.sel .art') : document.getElementById('submit'), ['#fff', '#ffd166'], 20);
   updateDynamic();
   const r = await call('vote', { matchId: m.id, picks: [...L.picks] });
   if (r.error) { L.submitted = false; toast(r.error, 'error'); updateDynamic(); }
@@ -1687,7 +1752,7 @@ function updateDynamic() {
     `<div class="voter ${m.voted.includes(p.id) ? 'done' : ''}" style="--c:${p.color}" title="${h(p.name)}${m.voted.includes(p.id) ? ' a voté' : ''}">${initial(p.name)}</div>`).join('');
   $app.querySelectorAll('.tile[data-pick]').forEach((el) => el.classList.toggle('sel', L.picks.has(el.dataset.key)));
   if (m.podium && m.status === 'voting') {
-    // médailles 1, 2, 3 dans l'ordre des clics
+    // rang 1, 2, 3 dans l'ordre des clics
     const order = [...L.picks];
     $app.querySelectorAll('[data-check]').forEach((el) => {
       const i = order.indexOf(el.dataset.check);
@@ -1717,13 +1782,11 @@ function updateDynamic() {
   // pastilles des joueurs sur les sons qu'ils choisissent (même avant de valider)
   if (!alone() && m.status === 'voting') {
     const picks = m.picks || {};
-    const MEDAL = ['#ffd166', '#e4e8ef', '#e0975a'];
     $app.querySelectorAll('[data-pickers]').forEach((el) => {
       const k = el.dataset.pickers;
       el.innerHTML = S.players.filter((p) => p.connected && (picks[p.id] || []).includes(k)).map((p) => {
-        // podium : l'initiale prend la couleur de la médaille (or, argent, bronze) au lieu d'un chiffre
         const r = m.podium ? (picks[p.id] || []).indexOf(k) : -1;
-        const col = r >= 0 ? MEDAL[r] || p.color : p.color;
+        const col = p.color;
         return `<i class="${m.voted.includes(p.id) ? 'ok' : ''} ${r >= 0 ? 'medal-pick' : ''}" style="--c:${col}" title="${h(p.name)}${r >= 0 ? ' : ' + RANK_TXT[r] : ''}${m.voted.includes(p.id) ? ' (validé)' : ''}">${initial(p.name)}</i>`;
       }).join('');
     });
@@ -1823,7 +1886,7 @@ function renderEnd() {
   if (rp) rp.onclick = () => replay(rp);
   const quit = document.getElementById('quit');
   if (quit) quit.onclick = () => leave();
-  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); playChamp(); }
+  if (L.confettiFor !== c.key) { L.confettiFor = c.key; confetti(); Sfx.win(); playChamp(); }
   else label();
 }
 
@@ -2024,6 +2087,58 @@ async function shareImage() {
     toast("Impossible de créer l'image", 'error');
   }
   btn.disabled = false;
+}
+
+// Carte à partager (story) des autres jeux : un gros résultat, la liste, et l'adresse du site
+async function shareCard({ kicker, big, sub, rows = [], foot, text, path }) {
+  try {
+    await document.fonts.ready;
+    const W = 1080, H = 1920, X = 84, FONT = '"Bricolage Grotesque", sans-serif';
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const bg = await loadImg((rows.find((r) => r.cover) || {}).cover);
+    if (bg && rows.some((r) => r.cover)) { ctx.save(); ctx.filter = 'blur(110px) saturate(1.7) brightness(0.8)'; ctx.drawImage(bg, -500, -200, W + 1000, H + 400); ctx.restore(); }
+    else for (const [x, y, r, c] of [[200, 500, 800, '#ff2e63'], [900, 1400, 900, '#3d2bff'], [850, 250, 600, '#ff9e1b']]) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c + 'aa'); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+    const sh = ctx.createLinearGradient(0, 0, 0, H);
+    sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(1, 'rgba(0,0,0,.82)');
+    ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    // les stories couvrent le haut et le bas : tout tient entre 220 et 1660
+    ctx.fillStyle = '#ffd166'; ctx.font = `700 42px ${FONT}`; ctx.fillText(fitText(ctx, kicker, W - 2 * X, 42, '700'), X, 270);
+    let size = 190;
+    do { size -= 6; ctx.font = `900 ${size}px ${FONT}`; } while (ctx.measureText(big).width > W - 2 * X && size > 60);
+    ctx.fillStyle = '#fff'; ctx.fillText(fitText(ctx, big, W - 2 * X, size, '900'), X - 6, 280 + size);
+    let y = 280 + size + 62;
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText(fitText(ctx, sub || '', W - 2 * X, 40, '500'), X, y);
+    y += 60;
+    const n = Math.max(1, rows.length), rh = Math.min(104, (1470 - y) / n), cs = rh - 18;
+    for (const r of rows) {
+      let x = X;
+      if (r.rank) { ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = `900 ${Math.round(cs * 0.62)}px ${FONT}`; ctx.fillText(String(r.rank), x, y + cs * 0.72); x += 74; }
+      if (r.cover) { await drawCover(ctx, r.cover, x, y, cs, 12); x += cs + 24; }
+      let right = W - X;
+      if (r.tag) { ctx.textAlign = 'right'; ctx.fillStyle = r.good ? '#7dffb2' : 'rgba(255,255,255,.55)'; ctx.font = `800 34px ${FONT}`; ctx.fillText(r.tag, right, y + cs / 2 + 12); right -= ctx.measureText(r.tag).width + 24; ctx.textAlign = 'left'; }
+      ctx.fillStyle = '#fff';
+      ctx.fillText(fitText(ctx, r.title || '', right - x, 36, '700'), x, y + cs / 2 + (r.artist ? -2 : 12));
+      if (r.artist) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText(fitText(ctx, r.artist, right - x, 27, '500'), x, y + cs / 2 + 34); }
+      y += rh;
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.fillText(fitText(ctx, foot || '', W - 2 * X, 50, '800'), W / 2, 1572);
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = `700 40px ${FONT}`; ctx.fillText('hitversus.com', W / 2, 1636);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], 'hitversus.png', { type: 'image/png' }), url = location.origin + (path || '/');
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(hover: none)').matches) {
+      await navigator.share({ files: [file], title: 'HitVersus', text: `${text || ''} ${url}` }).catch(() => {});
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'hitversus.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('Image téléchargée');
+    }
+  } catch { toast("Impossible de créer l'image", 'error'); }
 }
 
 // premier affichage une fois modes.js chargé (écrans des autres jeux)

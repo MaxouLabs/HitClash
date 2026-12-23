@@ -12,6 +12,7 @@ const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
 const F = process.env.FAST === '1' ? Number(process.env.FAST_F || 0.02) : 1; // accéléré pour les tests automatiques
 const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
 const RESULT_MS_SMALL = 2600 * F; // résultat d'un carré ou d'un podium (4 sons, se lit vite)
+const RESULT_MS_PODIUM = 4400 * F; // le podium se dévoile du 3e au 1er
 const INTRO_MS = 3200 * F; // écran « étape suivante » entre deux tours
 const GRACE_MS = 2500 * F; // quand tout le monde a voté : quelques secondes pour changer d'avis
 const RESULT_MS_SOLO = 2200 * F;
@@ -599,7 +600,7 @@ class Room {
   showResult() {
     const m = this.match;
     m.status = 'result';
-    const ms = this.stage === 'duel' ? RESULT_MS_DUEL : this.solo ? RESULT_MS_SOLO : m.keys.length <= 4 ? RESULT_MS_SMALL : RESULT_MS_GROUP;
+    const ms = this.stage === 'duel' ? RESULT_MS_DUEL : m.podium ? RESULT_MS_PODIUM : this.solo ? RESULT_MS_SOLO : m.keys.length <= 4 ? RESULT_MS_SMALL : RESULT_MS_GROUP;
     m.resultEnds = Date.now() + ms;
     if (this.stage === 'duel' && !m.special) {
       const round = this.bracket[this.bracket.length - 1];

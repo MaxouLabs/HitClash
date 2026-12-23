@@ -77,3 +77,5 @@ details p { margin: 10px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { .cta:hover { transform: none; } }
 .foot .legal { margin-top: 8px; font-size: 14px; }
+table { border-collapse: collapse; width: 100%; max-width: 520px; margin: 8px 0 14px; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--hair); }

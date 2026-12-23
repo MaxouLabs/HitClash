@@ -9,7 +9,8 @@ const { Server } = require('socket.io');
 const { importLink, parseLink, dedupeKey, deezerFreshPreview, cleanClientTracks, DEMO } = require('./importers');
 const { Room, audioRegistry } = require('./game');
 const { WhoRoom, BlindRoom, SecondRoom } = require('./modes');
-const MODE_CLASS = { qui: WhoRoom, aveugle: BlindRoom, seconde: SecondRoom };
+const { FeatRoom } = require('./feat');
+const MODE_CLASS = { qui: WhoRoom, aveugle: BlindRoom, seconde: SecondRoom, feat: FeatRoom };
 const stats = require('./stats');
 const admin = require('./admin');
 
@@ -128,7 +129,7 @@ if (process.env.DEMO === '1') {
   app.get('/api/test-secret/:code', (req, res) => {
     const r = rooms.get(req.params.code);
     const s = r && r.sr && r.pool.get(r.sr.key);
-    res.json({ title: s ? s.title : null });
+    res.json({ title: s ? s.title : null, artist: s ? s.artist : null });
   });
 }
 const sockets = new Map(); // pid -> socket
@@ -297,13 +298,15 @@ io.on('connection', (socket) => {
     broadcast(r);
   }));
 
-  socket.on('settings', safe(({ size, rounds }) => {
+  socket.on('settings', safe(({ size, rounds, feat }) => {
     const r = room();
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') return;
     if (r.mode === 'qui') {
       if ([10, 15, 20, 30].includes(rounds)) r.settings.rounds = rounds;
     } else if (r.mode === 'seconde') {
       if ([10, 15, 20].includes(rounds)) r.settings.count = rounds;
+    } else if (r.mode === 'feat') {
+      r.set(feat || {});
     } else if (['courte', 'moyenne', 'longue'].includes(size) && r.sizeAllowed(size)) r.settings.size = size;
     broadcast(r);
   }));
@@ -312,7 +315,9 @@ io.on('connection', (socket) => {
     const r = room();
     if (!r) throw new Error('Salon introuvable');
     // « C'est le son de qui ? » : les intrus (sons de personne) sont choisis par le navigateur du maître du jeu
-    const p = r.mode === 'qui' ? r.start(socket.data.pid, { decoys: cleanClientTracks((data || {}).decoys).slice(0, 300) }) : r.start(socket.data.pid);
+    const p = r.mode === 'qui' ? r.start(socket.data.pid, { decoys: cleanClientTracks((data || {}).decoys).slice(0, 300) })
+      : r.mode === 'feat' ? r.start(socket.data.pid, { starters: (data || {}).starters })
+      : r.start(socket.data.pid);
     // les erreurs de vérification (avant la préparation) arrivent tout de suite : on les renvoie au joueur
     const early = await Promise.race([p.then(() => null, (e) => e), new Promise((res) => setTimeout(() => res(null), 40))]);
     if (early) throw early;
@@ -373,13 +378,32 @@ io.on('connection', (socket) => {
     ack && ack({ ok: true, ...res });
   }));
   socket.on('sExtend', safe(({ id }, ack) => {
-    const sec = secRoom(id).extend(socket.data.pid);
-    ack && ack({ ok: true, sec });
+    const lvl = secRoom(id).extend(socket.data.pid);
+    ack && ack({ ok: true, lvl });
   }));
   socket.on('sPass', safe(({ id }, ack) => {
     secRoom(id).pass(socket.data.pid);
     ack && ack({ ok: true });
   }));
+
+  // Battle de Feat : je propose un artiste, la preuve suit (trouvée par mon navigateur, revérifiée ici)
+  const featRoom = () => {
+    const r = room();
+    if (!r || r.mode !== 'feat') throw new Error('Partie introuvable');
+    return r;
+  };
+  socket.on('fTry', safe(({ id, artist }) => featRoom().tryArtist(socket.data.pid, id, artist)));
+  socket.on('fMiss', safe(({ id }) => featRoom().missArtist(socket.data.pid, id)));
+  socket.on('fPlay', safe(({ id, artist, proof }) => featRoom().playArtist(socket.data.pid, id, artist, proof)));
+  socket.on('fPass', safe(({ id }) => featRoom().giveUp(socket.data.pid, id)));
+  // ce que tape le joueur dont c'est le tour, visible en direct par les autres
+  socket.on('fType', (d) => {
+    const r = room();
+    const now = Date.now();
+    if (!r || r.mode !== 'feat' || !r.f || r.f.turn !== socket.data.pid || now - (socket.data.typedAt || 0) < 60) return;
+    socket.data.typedAt = now;
+    socket.to(r.code).emit('fTyping', { pid: socket.data.pid, text: String((d || {}).text || '').slice(0, 40) });
+  });
 
   socket.on('joker', safe(({ key }, ack) => {
     const r = room();
@@ -401,7 +425,7 @@ io.on('connection', (socket) => {
     nr.hostId = r.hostId;
     nr.preset = r.preset;
     // « C'est le son de qui ? » se joue avec les playlists de chacun : on retire le pack tout prêt
-    if (nr.mode === 'qui' && nr.preset) {
+    if ((nr.mode === 'qui' || nr.mode === 'feat') && nr.preset) {
       const host = nr.players.get(nr.hostId);
       host.links = [];
       nr.rebuildTracks(host);
@@ -438,7 +462,7 @@ io.on('connection', (socket) => {
     r.removePlayer(socket.data.pid);
     sockets.delete(socket.data.pid);
     socket.data.code = null;
-    if (!r.players.size) { stats.roomGone(r); rooms.delete(r.code); }
+    if (!r.players.size) { clearTimeout(r.ftimer); stats.roomGone(r); rooms.delete(r.code); }
     else { r.onPlayersChanged(); broadcast(r); }
   }));
 
@@ -459,6 +483,7 @@ setInterval(() => {
     const anyone = [...r.players.values()].some((p) => p.connected);
     if ((!anyone && now - r.lastActivity > 15 * 60 * 1000) || now - r.lastActivity > 6 * 3600 * 1000) {
       clearTimeout(r.timer);
+      clearTimeout(r.ftimer);
       stats.roomGone(r);
       rooms.delete(code);
     }
