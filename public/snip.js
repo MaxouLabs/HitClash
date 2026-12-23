@@ -164,7 +164,7 @@ function renderSecond() {
   Snip.load(q.audio).then(() => { if (S && S.sec && S.sec.id === q.id && q.nextAudio) Snip.load(q.nextAudio); });
 
   // même manche, même étape : on met juste à jour ce qui bouge (la barre de saisie ne bouge pas)
-  if (L.secView === view && document.getElementById('secGame')) return secPatch(q, me);
+  if (L.secView === view && document.getElementById('secGame')) { boardLive(); return secPatch(q, me); }
   L.secView = view;
 
   if (q.status === 'reveal') {
@@ -174,8 +174,9 @@ function renderSecond() {
     Player.play(q.audio, 6000, null, q.offset);
     const half = !me.found && (me.artist || me.title);
     $app.innerHTML = `
-    <section class="secgame sec-answer" id="secGame">
-      <div class="who-top"><p class="dim">Son ${q.index + 1} sur ${q.total}</p></div>
+    <section class="secgame sec-answer ${S.board ? 'with-bd' : ''}" id="secGame">
+      <div class="who-top"><p class="dim">Son ${q.index + 1} sur ${q.total}</p>${boardSlot()}</div>
+      ${boardAside()}
       <div class="sec-reveal">
         <img class="sec-cover" src="${img(q.song.cover)}" alt="" onerror="this.src='${PH}'" />
         <div>
@@ -189,17 +190,19 @@ function renderSecond() {
     const cov = $app.querySelector('.sec-cover');
     Fx.anim(cov, [{ transform: 'rotateY(80deg) scale(.86)', opacity: 0 }, { transform: 'rotateY(-7deg) scale(1.03)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
     Fx.enter($app.querySelector('.sec-reveal h1'));
-    if (!me.found && !half) Sfx.thud(0.7);
+    boardLive();
     return;
   }
 
   Backdrop.set(null);
   $app.innerHTML = `
-  <section class="secgame" id="secGame">
+  <section class="secgame ${S.board ? 'with-bd' : ''}" id="secGame">
     <div class="who-top">
       <p class="dim">Son ${q.index + 1} sur ${q.total}${S.preset ? ' · ' + h(S.preset.name) : ''}<span class="sec-score">${(S.scores.find((x) => x.id === S.you) || {}).score || 0} pts</span></p>
       <div id="secBar">${timeBar(q.endsMs, q.totalMs)}</div>
+      ${boardSlot()}
     </div>
+    ${boardAside()}
     <div class="sec-main">
       <button class="sec-disc" id="secDisc" type="button" aria-label="Réécouter l'extrait"><span id="secNum">${secFmt(q.levels[me.lvl])}</span><small>Réécouter</small></button>
       <div class="sec-strip" id="secStrip" aria-hidden="true">${secStrip(q, me.lvl)}</div>
@@ -237,7 +240,6 @@ function renderSecond() {
     focus();
   };
   document.getElementById('secPass').onclick = async () => {
-    Sfx.pass();
     const r = await call('sPass', { id: q.id });
     if (r.error) toast(r.error, 'error');
   };
@@ -245,7 +247,6 @@ function renderSecond() {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return focus();
-    Sfx.send();
     Fx.pop(form, 0.985);
     const r = await call('sGuess', { id: q.id, text });
     if (r.error) return fb(r.error, 'ko');
@@ -260,8 +261,8 @@ function renderSecond() {
       else { Sfx.part(); fb(r.artist ? `Oui, c’est l’artiste. +${r.gained}. Et le titre ?` : `Oui, c’est le titre. +${r.gained}. Et l’artiste ?`, 'ok'); }
       return;
     }
-    if (r.already) { Sfx.close(); input.value = ''; return fb('Déjà trouvé, il manque l’autre.', 'close'); }
-    if (r.close) { Sfx.close(); input.select(); Fx.shake(form); return fb('Presque, vérifie l’orthographe.', 'close'); }
+    if (r.already) { input.value = ''; return fb('Déjà trouvé, il manque l’autre.', 'close'); }
+    if (r.close) { input.select(); Fx.shake(form); return fb('Presque, vérifie l’orthographe.', 'close'); }
     Sfx.ko();
     Fx.flash('ko');
     Fx.shake(form);
@@ -273,6 +274,7 @@ function renderSecond() {
   if (!me.found && !me.passed) Snip.play(q.audio, q.offset, q.levels[me.lvl]);
   Fx.countdown(q.endsMs);
   focus();
+  boardLive();
   secPatch(q, me);
 }
 
@@ -319,6 +321,7 @@ function renderSecondEnd() {
     ${multi ? `<ol class="end-scores">
       ${scores.map((s, i) => `<li><span class="rk">${i + 1}</span>${dot(playerById(s.id) || s)}<span class="dim small">${found(s.id)}/${E.songs.length} complets</span><b>${s.score} pts</b></li>`).join('')}
     </ol>` : ''}
+    ${boardEnd()}
     <h2 class="h2" style="margin-top:36px">Les sons de la partie</h2>
     <ul class="whose sec-songs">
       ${E.songs.map((s) => `<li><img src="${img(s.cover)}" alt="" /><div class="ellipsis"><b>${h(s.title)}</b><span class="dim">${h(s.artist)}</span></div><span class="sec-res">${s.results.map((r) => {

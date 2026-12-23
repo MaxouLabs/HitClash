@@ -124,6 +124,15 @@ if (DEMO) {
 // ---------- Salons ----------
 const rooms = new Map();
 admin.mount(app, { rooms, stats });
+
+// ---------- Classements publics (accueil) ----------
+const board = require('./board');
+app.get('/api/classement', (req, res) => {
+  const b = board.valid(String(req.query.mode || ''), String(req.query.cat || ''));
+  if (!b) return res.status(404).json({ error: 'Classement inconnu' });
+  res.set('Cache-Control', 'public, max-age=20');
+  res.json(board.top(b));
+});
 // Tests automatiques uniquement (mode démo) : titre du son en cours de « 1 seconde »
 if (process.env.DEMO === '1') {
   app.get('/api/test-secret/:code', (req, res) => {

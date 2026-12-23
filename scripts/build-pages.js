@@ -579,7 +579,7 @@ const LEGAL = [
 <p>Les extraits audio, pochettes et informations sur les morceaux sont fournis par Deezer et Spotify et restent la propriété de leurs ayants droit. HitVersus ne stocke aucun fichier audio : les extraits sont lus directement depuis les serveurs de ces services. Les noms d'artistes, de titres et les marques cités appartiennent à leurs titulaires respectifs.</p>
 
 <h2>Signaler un contenu</h2>
-<p>Pour signaler un contenu ou exercer un droit, écris à <a href="mailto:contact@hitversus.com">contact@hitversus.com</a>. Les pseudos choisis par les joueurs ne sont visibles que des autres joueurs du même salon, le temps de la partie.</p>
+<p>Pour signaler un contenu ou exercer un droit, écris à <a href="mailto:contact@hitversus.com">contact@hitversus.com</a>. Les pseudos sont visibles des autres joueurs du salon, et de tout le monde dans les classements publics. Un pseudo déplacé ou un score peut être retiré sur simple demande.</p>
 
 <h2>Données personnelles</h2>
 <p>Voir la <a href="/confidentialite">politique de confidentialité</a>.</p>`,
@@ -601,11 +601,12 @@ const LEGAL = [
 
 <h2>Ce qui est utilisé pendant une partie</h2>
 <p><b>Ton pseudo</b> est affiché aux autres joueurs du salon. Il est aussi enregistré dans nos statistiques de fréquentation, rattaché au numéro de visiteur décrit plus bas, pour savoir combien de personnes différentes jouent.</p>
+<p><b>Les classements publics.</b> En jouant à « 0,2 seconde » avec un pack du site, ou à Battle de Feat en solo, ton pseudo et ton meilleur score sont affichés publiquement dans le classement. Ils y restent un an au plus après ce score. Rien d'autre n'est montré : choisis un pseudo qui ne permet pas de t'identifier. Pour faire retirer un score, écris-nous en indiquant le pseudo et le classement.</p>
 <p><b>Les playlists et artistes</b> que tu ajoutes servent à constituer la partie. Seules leurs informations publiques (titres, artistes, pochettes, extraits) sont récupérées auprès de Deezer ou Spotify.</p>
 
 <h2>Statistiques anonymes</h2>
 <p>Pour améliorer le jeu, nous enregistrons des informations sur les parties : jeu choisi, nombre de joueurs, pack ou noms des playlists utilisés, durée, et le classement final des sons (par exemple pour savoir quels sons gagnent le plus souvent dans un pack).</p>
-<p>Pour compter les visiteurs uniques, ton navigateur tire au hasard un numéro de visiteur et le garde dans son stockage local. Ce numéro ne contient rien sur toi. Avec lui, nous enregistrons la date de ta première et de ta dernière visite, le nombre de jours de visite, le nombre de parties jouées et les pseudos que tu as choisis. Ces informations servent uniquement à mesurer la fréquentation du site, ne sont jamais partagées, et sont effacées après 90 jours sans visite. Tu peux effacer ce numéro à tout moment en vidant les données du site dans ton navigateur. Si ton navigateur ne l'envoie pas, une empreinte calculée à partir de l'adresse IP et d'une valeur aléatoire qui change chaque jour est utilisée à la place : elle ne permet pas de retrouver l'adresse IP, qui n'est pas conservée.</p>
+<p>Pour compter les visiteurs uniques, ton navigateur tire au hasard un numéro de visiteur et le garde dans son stockage local. Ce numéro ne contient rien sur toi. Avec lui, nous enregistrons la date de ta première et de ta dernière visite, le nombre de jours de visite, le nombre de parties jouées et les pseudos que tu as choisis. Ces informations servent uniquement à mesurer la fréquentation du site et à retrouver ton record dans les classements, ne sont jamais partagées (hors pseudo et score des classements publics), et sont effacées après 90 jours sans visite. Tu peux effacer ce numéro à tout moment en vidant les données du site dans ton navigateur. Si ton navigateur ne l'envoie pas, une empreinte calculée à partir de l'adresse IP et d'une valeur aléatoire qui change chaque jour est utilisée à la place : elle ne permet pas de retrouver l'adresse IP, qui n'est pas conservée.</p>
 
 <h2>Stockage dans ton navigateur</h2>
 <p>Le site garde dans ton navigateur (stockage local) ton dernier pseudo, ton numéro de visiteur, ton réglage de volume, le dernier jeu choisi, les informations pour te reconnecter à ton salon si la page se recharge, et les pochettes du jour. Ces informations restent sur ton appareil et sont nécessaires au fonctionnement du jeu.</p>
@@ -614,7 +615,7 @@ const LEGAL = [
 <p>Les extraits audio et les pochettes sont chargés depuis les serveurs de Deezer et Spotify, et certaines recherches (packs, artistes) sont envoyées directement à Deezer par ton navigateur. Ces services reçoivent donc ton adresse IP, comme pour toute ressource chargée depuis leur site, selon leurs propres règles de confidentialité.</p>
 
 <h2>Hébergement et durée de conservation</h2>
-<p>Le site est hébergé par OVH, dans l'Union européenne (Allemagne). Les statistiques sur les parties sont conservées tant que le site existe. Les informations liées à un numéro de visiteur (dates de visite, pseudos) sont effacées après 90 jours sans visite. Les salons disparaissent de la mémoire du serveur à la fin de la partie ou après quelques minutes d'inactivité.</p>
+<p>Le site est hébergé par OVH, dans l'Union européenne (Allemagne). Les statistiques sur les parties sont conservées tant que le site existe. Les informations liées à un numéro de visiteur (dates de visite, pseudos) sont effacées après 90 jours sans visite. Les scores des classements sont effacés au bout d'un an. Les salons disparaissent de la mémoire du serveur à la fin de la partie ou après quelques minutes d'inactivité.</p>
 
 <h2>Tes droits</h2>
 <p>Conformément au RGPD, tu peux demander l'accès, la rectification ou la suppression de données te concernant en écrivant à <a href="mailto:contact@hitversus.com">contact@hitversus.com</a>. Nous ne conservons ni nom, ni adresse e-mail, ni adresse IP : indique-nous le pseudo utilisé pour que nous retrouvions les informations correspondantes. Tu peux aussi adresser une réclamation à la CNIL (cnil.fr).</p>`,

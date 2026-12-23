@@ -5,6 +5,7 @@
 // Chaque réponse est prouvée par un vrai morceau. Celui qui sèche est éliminé, le dernier debout gagne.
 // =====================================================================
 const { Room, audioRegistry, shuffle, F } = require('./game');
+const board = require('./board');
 
 const HIT_MS = 2300 * F; // la preuve s'affiche avant de passer la balle
 const OUT_MS = 4200 * F; // élimination (on montre aussi des réponses possibles)
@@ -34,6 +35,15 @@ async function serverCheck(did, a, b) {
   } catch {
     return null;
   }
+}
+
+// Titre sans la liste des invités : « Bande organisée (feat. SCH, Naps…) » donnerait les réponses suivantes.
+function bareTitle(t) {
+  const s = t
+    .replace(/\s*[([][^)\]]*\b(?:feat|ft|featuring|avec|with|w\/)(?:\.|\b)[^)\]]*[)\]]/gi, '')
+    .replace(/\s+[-–]?\s*(?:feat|ft|featuring)\b\.?\s.*$/i, '')
+    .trim();
+  return s || t.split(/[([]/)[0].trim() || 'Leur morceau ensemble';
 }
 
 class FeatRoom extends Room {
@@ -70,7 +80,10 @@ class FeatRoom extends Room {
     this.starters = shuffle(list);
     for (const p of this.players.values()) p.score = 0;
     this.phase = 'playing';
+    this.bBefore = {};
     this.newRound();
+    const bd = board.boardOf(this);
+    if (bd) { for (const p of this.players.values()) this.bBefore[p.id] = board.best(bd, p); this.emit(this); }
   }
 
   alone() { return this.f ? this.f.order.length === 1 : this.activePlayers().length === 1; }
@@ -178,7 +191,7 @@ class FeatRoom extends Room {
     const key = 'dz-' + did;
     const preview = okUrl(proof.preview);
     if (preview) audioRegistry.set(key, { preview, did, source: demo ? 'demo' : 'deezer' });
-    const link = { artist: a, by: pid, from: f.cur, proof: { key: preview ? key : null, title, artist: by, cover: okUrl(proof.cover) } };
+    const link = { artist: a, by: pid, from: f.cur, proof: { key: preview ? key : null, title: bareTitle(title), artist: `${f.cur.name} et ${a.name}`, cover: okUrl(proof.cover) } };
     f.chain.push(link);
     f.used.add(norm(a.name));
     f.cur = a;
@@ -188,6 +201,9 @@ class FeatRoom extends Room {
     f.status = 'hit';
     const p = this.players.get(pid);
     if (p) p.score++;
+    // seul à la table : chaque feat compte pour le classement, même si on quitte juste après
+    const bd = board.boardOf(this);
+    if (bd && p) board.submit(bd, p, f.chain.filter((x) => !x.start).length);
     this.emit(this);
     this.ftimer = setTimeout(() => this.nextTurn(), HIT_MS);
   }
@@ -262,6 +278,12 @@ class FeatRoom extends Room {
     const st = super.stateFor(pid);
     st.featSet = { ...this.settings };
     const f = this.f;
+    const bd = board.boardOf(this), bp = this.players.get(pid);
+    if (bd && bp) {
+      const n = f ? f.chain.filter((x) => !x.start).length : 0;
+      st.board = board.view(bd, bp, this.phase === 'playing' ? n : undefined);
+      if (this.phase === 'end') { st.board.game = n; st.board.before = (this.bBefore || {})[pid] || 0; }
+    }
     if (this.phase === 'playing' && f) {
       st.feat = {
         id: f.id, round: this.fRound, wins: this.fWins, target: this.settings.wins,
@@ -283,4 +305,4 @@ class FeatRoom extends Room {
   }
 }
 
-module.exports = { FeatRoom };
+module.exports = { FeatRoom, bareTitle };

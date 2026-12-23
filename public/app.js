@@ -718,6 +718,7 @@ socket.on('state', (st) => {
   if (prevPhase !== st.phase) {
     L.sig = null;
     Fx.countdown(null);
+    document.getElementById('bdSheet')?.remove();
     L.enter = true;
     if (!st.notice) document.getElementById('toast').className = 'toast';
     if (st.phase !== 'playing') { Player.stop(); Timeline.stop(); }
@@ -893,7 +894,8 @@ function renderHome() {
       <div><b>Niska</b><p>À toi de citer quelqu'un qui a fait un feat avec lui. Le jeu trouve le morceau et le joue : c'est la preuve.</p></div>
       <div><b>Booba</b><p>Au joueur suivant de trouver un feat avec Niska, et ainsi de suite. Trop lent ou à sec, tu sors. Le dernier debout gagne.</p></div>
     </div>
-    <p class="help" style="margin-top:18px">De 2 à 4 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible pour battre ton record.</p>
+    <p class="help" style="margin-top:18px">De 2 à 4 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible et tu entres au classement.</p>
+    <div class="bd-homes"><div id="bdHome1"></div><div id="bdHome2"></div><div id="bdHome3"></div></div>
   </section>` : packHome ? `
   <section class="presets">
     ${L.homeMode === 'seconde' ? `
@@ -916,6 +918,7 @@ function renderHome() {
       <span class="random-text"><b>Avec vos playlists ou vos artistes</b><span class="dim">Collez vos playlists Spotify ou Deezer, ou tapez vos artistes préférés dans le salon. ${L.homeMode === 'seconde' ? 'Les sons à trouver' : 'Les 10 sons'} sont tirés de tout ça.</span></span>
       <span class="pill ghost random-go">Choisir mes sons</span>
     </button>
+    ${L.homeMode === 'seconde' ? '<div id="bdHome"></div>' : ''}
     <h2 class="h2 presets-title">Par décennie</h2>
     <div class="pcards">${DECADES.map((d) => `
       <button class="pcard" data-kind="decade" data-id="${d.id}"><span class="pimg"><img data-cover-key="decade-${d.id}" alt="" /></span><span class="plabel">${h(d.label)}</span></button>`).join('')}
@@ -968,6 +971,8 @@ function renderHome() {
     renderHome();
   }));
   Presets.fillCovers();
+  if (L.homeMode === 'seconde') boardHome('bdHome', 'seconde', theme.label);
+  if (L.homeMode === 'feat') ['fr', 'us', 'pop'].forEach((c, i) => boardHome('bdHome' + (i + 1), 'feat', c));
   for (const [k, url] of Object.entries(Presets.covers)) document.querySelectorAll(`[data-cover-key="${k}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
   $app.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => startPreset(b.dataset.kind, b.dataset.id)));
   // « Choisis ton artiste » : salon normal, puis on met le curseur directement dans le champ artiste
@@ -1053,6 +1058,7 @@ function renderLobby() {
           </li>`).join('')}
       </ul>
       ${!S.solo && free > 0 ? `<p class="help">Encore ${free} place${free > 1 ? 's' : ''}.</p>` : ''}
+      ${boardLobby('pc')}
     </div>
 
     <div>
@@ -1115,6 +1121,7 @@ function renderLobby() {
           : `<span class="dim">Le maître du jeu lancera la partie quand tout le monde sera prêt.</span>`}
       </div>
     </div>
+    ${boardLobby('tel')}
   </section>`;
 
   const $link = document.getElementById('link');
@@ -1395,7 +1402,7 @@ function renderGame() {
     else {
       // mes choix sont passés ? le son n'est pas le même
       const mineOk = [...L.picks].some((k) => m.winners.includes(k));
-      if (mineOk) Sfx.part(); else Sfx.thud(0.8);
+      if (duel && mineOk) Sfx.ok();
       $app.querySelectorAll('.tile.win .art, .side.win .art').forEach((el, i) => setTimeout(() => { Fx.pop(el, 1.07); if (duel) Fx.burst(el, ['#fff', '#7dffb2'], 26, 1.4); }, i * 70));
     }
   }
@@ -1563,7 +1570,7 @@ function podiumFx() {
     const el = $app.querySelector('.pd-col' + q);
     if (!el) return;
     Fx.anim(el, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'translateY(-3%)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: d, fill: 'backwards', easing: 'cubic-bezier(.2,.9,.3,1)' });
-    if (q !== '.p4') setTimeout(() => { if (el.isConnected) q === '.p1' ? Sfx.ok() : Sfx.thud(q === '.p2' ? 0.8 : 0.6); }, d + 180);
+    if (q !== '.p4') setTimeout(() => { if (el.isConnected) q === '.p1' ? Sfx.ok() : Sfx.thud(q === '.p2' ? 0.9 : 0.7); }, d + 180);
     if (q === '.p1') setTimeout(() => { if (el.isConnected) Fx.burst(el.querySelector('img'), ['#fff', 'var(--accent)'], 24, 1.3); }, d + 260);
   });
 }
@@ -1725,7 +1732,6 @@ async function submitVote() {
   if (L.picks.size !== needPicks(m)) return toast(m.podium ? `Classe ${needPicks(m)} sons` : `Choisis ${needPicks(m)} son${needPicks(m) > 1 ? 's' : ''}`);
   L.submitted = true;
   Player.stop();
-  Sfx.lock();
   Fx.burst(S.round.stage === 'duel' ? $app.querySelector('.side.sel .art') : document.getElementById('submit'), ['#fff', '#ffd166'], 20);
   updateDynamic();
   const r = await call('vote', { matchId: m.id, picks: [...L.picks] });

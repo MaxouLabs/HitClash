@@ -474,6 +474,8 @@ function matchParts(guess, song) {
 }
 const SEC_FIRST_BONUS = 2; // à plusieurs, le premier qui trouve l'artiste ET le titre
 
+const board = require('./board');
+
 class SecondRoom extends Room {
   constructor(code, opts, emit) {
     super(code, opts, emit);
@@ -521,6 +523,9 @@ class SecondRoom extends Room {
       this.emit(this);
       return;
     }
+    const bd = board.boardOf(this);
+    this.bBefore = {};
+    if (bd) for (const p of this.players.values()) this.bBefore[p.id] = board.best(bd, p);
     this.phase = 'playing';
     this.nextRound();
   }
@@ -626,6 +631,11 @@ class SecondRoom extends Room {
     r.status = 'reveal';
     r.revealEnds = Date.now() + SEC_REVEAL_MS;
     this.sHistory.push({ key: r.key, players: JSON.parse(JSON.stringify(r.players)), firstId: r.firstId });
+    // les 10 premiers sons sont joués : les scores entrent au classement du pack
+    if (this.sHistory.length === board.SONGS) {
+      const b = board.boardOf(this);
+      if (b) for (const p of this.players.values()) board.submit(b, p, this.boardScore(p.id));
+    }
     this.emit(this);
     this.timer = setTimeout(() => { this.sIndex++; this.nextRound(); }, SEC_REVEAL_MS);
   }
@@ -650,8 +660,21 @@ class SecondRoom extends Room {
     return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, score: p.score })).sort((a, b) => b.score - a.score);
   }
 
+  // score pour le classement : les 10 premiers sons, sans le bonus « premier à trouver » (il n'existe pas en solo)
+  boardScore(pid) {
+    const rounds = this.sHistory.slice(0, board.SONGS);
+    if (this.sr && this.sr.status === 'listen' && this.sHistory.length < board.SONGS) rounds.push(this.sr);
+    return rounds.reduce((n, x) => { const y = x.players[pid]; return n + (y ? y.pts - (x.firstId === pid ? SEC_FIRST_BONUS : 0) : 0); }, 0);
+  }
+
   stateFor(pid) {
     const st = super.stateFor(pid);
+    const bd = board.boardOf(this), bp = this.players.get(pid);
+    if (bd && bp) {
+      const live = this.phase === 'playing';
+      st.board = board.view(bd, bp, live ? this.boardScore(pid) : undefined);
+      if (this.phase === 'end') { st.board.game = this.boardScore(pid); st.board.before = (this.bBefore || {})[pid] || 0; }
+    }
     st.secCount = this.settings.count;
     const r = this.sr;
     if (this.phase === 'playing' && r) {

@@ -1,99 +1,54 @@
 'use strict';
-// Ressenti du site : petits sons fabriqués à la volée (rien à télécharger) et animations de validation.
-// Tout passe par ici pour que les cinq jeux réagissent de la même façon.
+// Ressenti du site : quelques vrais sons (percussions, claps, applaudissements) et les animations de validation.
+// Sons : SFX Kit by Wyzowl, licence CC0 (domaine public). Peu de sons, uniquement quand il se passe quelque chose :
+// rien quand on clique ou qu'on tape.
 
 const Sfx = {
   ctx: null,
   bus: null,
+  files: { ok1: 'ok1.wav', ok2: 'ok2.wav', ok3: 'ok3.wav', part: 'part.wav', ko: 'ko.wav', pose: 'pose.wav', tour: 'tour.wav', chute: 'chute.wav', coup: 'coup.wav', tic: 'tic.wav', victoire: 'victoire.mp3' },
+  bufs: {},
   get() {
     try {
       if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
         // iPhone : le son doit sortir même avec le bouton silencieux, comme la musique
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-        const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.12;
         this.bus = this.ctx.createGain();
-        this.bus.connect(comp).connect(this.ctx.destination);
-        // bruit blanc réutilisé partout (l'attaque des impacts)
-        const n = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.5, this.ctx.sampleRate);
-        const d = n.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        this.noiseBuf = n;
+        this.bus.connect(this.ctx.destination);
+        this.load();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
-      this.bus.gain.value = Math.min(1, (typeof volume === 'number' ? volume : 0.8) * 1.1);
+      this.bus.gain.value = typeof volume === 'number' ? volume : 0.8;
     } catch { return null; }
     return this.ctx;
   },
-  env(at, dur, gain, attack = 0.003) {
-    const c = this.ctx, g = c.createGain(), t = c.currentTime + at;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    g.connect(this.bus);
-    return g;
+  load() {
+    for (const [k, f] of Object.entries(this.files)) {
+      fetch('/sfx/' + f).then((r) => r.arrayBuffer()).then((d) => this.ctx.decodeAudioData(d, (b) => { this.bufs[k] = b; }, () => {})).catch(() => {});
+    }
   },
-  // corps : une note, avec une chute de hauteur éventuelle
-  tone(freq, { at = 0, dur = 0.2, gain = 0.2, type = 'sine', to = 0, attack } = {}) {
-    if (!this.get()) return;
-    const o = this.ctx.createOscillator(), t = this.ctx.currentTime + at;
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.7);
-    o.connect(this.env(at, dur, gain, attack));
-    o.start(t); o.stop(t + dur + 0.03);
+  // vary : hauteur légèrement différente à chaque fois, comme un vrai geste
+  play(k, gain = 0.6, vary = 0.04) {
+    if (!this.get() || !this.bufs[k]) return;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = this.bufs[k];
+    s.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary;
+    g.gain.value = gain;
+    s.connect(g).connect(this.bus);
+    s.start();
   },
-  // impact : un souffle très court, filtré
-  hit({ at = 0, dur = 0.04, gain = 0.2, freq = 2500, q = 0.8, to = 0, type = 'bandpass' } = {}) {
-    if (!this.get()) return;
-    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), t = c.currentTime + at;
-    s.buffer = this.noiseBuf;
-    s.loop = true;
-    f.type = type; f.Q.value = q;
-    f.frequency.setValueAtTime(freq, t);
-    if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
-    s.connect(f).connect(this.env(at, dur, gain, Math.min(0.004, dur / 4)));
-    s.start(t, Math.random() * 0.3); s.stop(t + dur + 0.03);
-  },
-  // cloche : fondamentale et harmoniques qui s'éteignent à des vitesses différentes
-  bell(freq, at = 0, gain = 0.16, dur = 0.7) {
-    this.tone(freq, { at, dur, gain, type: 'sine' });
-    this.tone(freq * 2, { at, dur: dur * 0.5, gain: gain * 0.35, type: 'sine' });
-    this.tone(freq * 3.01, { at, dur: dur * 0.22, gain: gain * 0.22, type: 'sine' });
-    this.hit({ at, dur: 0.015, gain: gain * 0.5, freq: 5000 });
-  },
-  // ---- la palette du site ----
-  key() { this.hit({ dur: 0.018, gain: 0.05, freq: 3200 + Math.random() * 900, q: 1.4 }); this.tone(210 + Math.random() * 30, { dur: 0.03, gain: 0.035, to: 140 }); },
-  press() { this.hit({ dur: 0.022, gain: 0.13, freq: 2600, q: 1 }); this.tone(190, { dur: 0.07, gain: 0.2, to: 95 }); },
-  soft() { this.hit({ dur: 0.016, gain: 0.06, freq: 3400, q: 1.2 }); this.tone(260, { dur: 0.045, gain: 0.07, to: 170 }); },
-  // choix posé : deux temps, comme un tampon qui se verrouille
-  lock() {
-    this.tone(150, { dur: 0.13, gain: 0.42, to: 62 }); this.hit({ dur: 0.03, gain: 0.24, freq: 1800 });
-    this.hit({ at: 0.055, dur: 0.02, gain: 0.14, freq: 4200, q: 2 }); this.tone(620, { at: 0.055, dur: 0.07, gain: 0.09, type: 'triangle' });
-  },
-  send() { this.hit({ dur: 0.13, gain: 0.3, freq: 700, to: 3800, q: 1.2 }); },
-  part() { this.tone(120, { dur: 0.1, gain: 0.3, to: 60 }); this.bell(784, 0.01, 0.17, 0.5); },
-  ok() {
-    this.tone(140, { dur: 0.16, gain: 0.45, to: 52 }); this.hit({ dur: 0.04, gain: 0.2, freq: 2200 });
-    this.bell(784, 0.03, 0.15, 0.55); this.bell(988, 0.095, 0.15, 0.6); this.bell(1319, 0.16, 0.17, 0.9);
-    this.hit({ at: 0.16, dur: 0.35, gain: 0.03, freq: 8000, q: 0.6, type: 'highpass' });
-  },
-  ko() {
-    for (const at of [0, 0.105]) { this.tone(at ? 98 : 124, { at, dur: 0.15, gain: 0.4, to: at ? 52 : 74 }); this.hit({ at, dur: 0.05, gain: 0.16, freq: 420, q: 0.9 }); }
-  },
-  close() { this.tone(494, { dur: 0.1, gain: 0.13, type: 'triangle' }); this.tone(587, { at: 0.09, dur: 0.16, gain: 0.13, type: 'triangle' }); },
-  tick(hot) { this.hit({ dur: 0.014, gain: hot ? 0.26 : 0.15, freq: hot ? 3600 : 2400, q: 3 }); this.tone(hot ? 880 : 660, { dur: 0.045, gain: hot ? 0.15 : 0.09, type: 'triangle' }); },
-  pass() { this.hit({ dur: 0.22, gain: 0.34, freq: 500, to: 2600, q: 1.6 }); },
-  thud(k = 1) { this.tone(110, { dur: 0.22, gain: 0.45 * k, to: 45 }); this.hit({ dur: 0.05, gain: 0.16 * k, freq: 700 }); },
-  fall() { [392, 330, 262].forEach((f, i) => this.tone(f, { at: i * 0.13, dur: 0.24, gain: 0.15, type: 'triangle', to: f * 0.94 })); this.tone(90, { at: 0.4, dur: 0.35, gain: 0.4, to: 42 }); },
-  turn() { this.bell(659, 0, 0.12, 0.35); this.bell(880, 0.08, 0.13, 0.45); },
-  win() {
-    this.thud(1);
-    [523, 659, 784, 1047].forEach((f, i) => this.bell(f, 0.05 + i * 0.085, 0.15, 0.7));
-    [523, 659, 784].forEach((f) => this.tone(f, { at: 0.42, dur: 0.9, gain: 0.07, type: 'triangle', attack: 0.02 }));
-    this.hit({ at: 0.4, dur: 0.7, gain: 0.04, freq: 7000, type: 'highpass', q: 0.5 });
-  },
+  // ---- la palette ----
+  okN: Math.floor(Math.random() * 3),
+  ok() { this.okN = (this.okN + 1) % 3; this.play('ok' + (this.okN + 1), 0.7); }, // trouvé : grosse caisse et clap, trois versions qui tournent
+  part() { this.play('part', 0.5); }, // une moitié trouvée : claquement de doigts
+  ko() { this.play('ko', 0.55, 0.02); }, // faux : deux coups sur du bois
+  lock() { this.play('pose', 0.4); }, // choix posé : une carte sur la table
+  turn() { this.play('tour', 0.6); }, // à toi de jouer
+  thud(k = 1) { this.play('coup', 0.7 * k, 0.02); }, // marche du podium
+  fall() { this.play('chute', 0.8, 0); }, // éliminé
+  tick() { this.play('tic', 0.3, 0); }, // 3 dernières secondes
+  win() { this.play('victoire', 0.65, 0); }, // canon à confettis et applaudissements
 };
 
 const Fx = {
@@ -153,7 +108,7 @@ const Fx = {
     };
     requestAnimationFrame(step);
   },
-  // compte les 5 dernières secondes (son + chiffre), une seule horloge à la fois
+  // compte à rebours : chiffre, et un petit son sur les 3 dernières secondes
   clock: null,
   countdown(endsMs, onSec) {
     clearInterval(this.clock);
@@ -165,7 +120,7 @@ const Fx = {
       if (s === last) return;
       last = s;
       if (onSec) onSec(Math.max(0, s));
-      if (s <= 5 && s > 0) Sfx.tick(s <= 3);
+      if (s <= 3 && s > 0) Sfx.tick();
       if (s <= 0) clearInterval(this.clock);
     };
     run();
@@ -181,12 +136,9 @@ document.addEventListener('pointerdown', (e) => {
   if (e.button) return;
   const el = e.target.closest && e.target.closest(PRESSABLE);
   if (!el || el.disabled) return;
-  const strong = el.matches('.pill, .who-btn, .place, .tile, .side, .daily, .pcard, .random');
-  if (strong) Sfx.press(); else Sfx.soft();
+  Sfx.get(); // aucun son au clic : on prépare juste l'audio
   Fx.ring(e.clientX, e.clientY, el.style.getPropertyValue('--c') || '');
 }, { passive: true });
-// Taper une réponse : chaque touche se sent
-document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('.fx-type')) Sfx.key(); });
 // Téléphone : quand le clavier est ouvert, les jeux où l'on tape se resserrent pour tout garder à l'écran
 if (window.visualViewport) {
   const vv = window.visualViewport;

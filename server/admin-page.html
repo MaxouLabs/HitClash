@@ -99,6 +99,11 @@
       <p class="legend" id="visInfo"></p>
       <div class="scroll" style="max-height:440px;overflow-y:auto"><table id="visitors"></table></div>
 
+      <h2>Classements des joueurs</h2>
+      <p class="legend">Le meilleur score de chaque joueur, par pack (0,2 seconde) et par style (Battle de Feat). « Retirer » efface un score, en cas de triche ou de pseudo déplacé.</p>
+      <select class="pick" id="board" aria-label="Classement"></select>
+      <div class="scroll" style="max-height:440px;overflow-y:auto"><table id="scores"></table></div>
+
       <h2>Classement moyen des sons</h2>
       <p class="legend">À chaque tournoi terminé, on garde les 16 sons du tableau final et leur place. Le classement est séparé par catégorie : un pack, ou les playlists d'une partie. Les sons vus dans au moins 2 tournois passent en premier.</p>
       <select class="pick" id="cat" aria-label="Catégorie"></select>
@@ -217,6 +222,25 @@ async function loadSongs() {
     (r.sons || []).map((x, i) => [i + 1, h(x.title), h(x.artist), String(x.moyenne).replace('.', ','), fmt(x.games), fmt(x.titles), fmt(x.top4)]),
     'Aucun son classé dans cette catégorie.');
 }
+let bd = null;
+async function loadBoards() {
+  const r = await api('/api/admin/classement?b=' + encodeURIComponent(bd || ''));
+  const l = r.boards || [];
+  if (!bd && l.length) { bd = l[0].board; return loadBoards(); }
+  $('board').innerHTML = l.length ? l.map((x) => `<option value="${h(x.board)}" ${x.board === bd ? 'selected' : ''}>${x.mode === 'feat' ? 'Battle de Feat' : '0,2 seconde'} : ${h(x.title)} (${x.n})</option>`).join('') : '<option>Pas encore de score</option>';
+  $('board').disabled = !l.length;
+  table('scores', [['#', 'num'], ['Pseudo'], ['Score', 'num'], ['Le'], ['']],
+    (r.rows || []).map((x, i) => [i + 1, h(x.name), fmt(x.score), when(x.at), `<button class="btn ghost" data-k="${h(x.k)}" data-n="${h(x.name)}">Retirer</button>`]), 'Pas encore de score.');
+}
+$('board').onchange = () => { bd = $('board').value; loadBoards(); };
+$('scores').onclick = async (e) => {
+  const b = e.target.closest('[data-k]');
+  if (!b) return;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sûr ?'; return; }
+  await fetch(`/api/admin/classement/retirer?b=${encodeURIComponent(bd)}&k=${encodeURIComponent(b.dataset.k)}`, { method: 'POST', headers: { 'x-hv': '1' } });
+  loadBoards();
+};
+loadBoards();
 $('cat').onchange = () => { cat = $('cat').value; loadSongs(); };
 
 $('period').onclick = (e) => {

@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const board = require('./board');
 
 const sha = (x) => crypto.createHash('sha256').update(String(x)).digest('hex');
 const LINK_HASH = (() => {
@@ -62,6 +63,18 @@ function mount(app, { rooms, stats }) {
     res.set('Cache-Control', 'no-store');
     if (!isAdmin(req)) return notFound(res);
     res.json(stats.songsOf(String(req.query.cat || '').slice(0, 200)) || { sons: [] });
+  });
+
+  // classements des joueurs : voir, et retirer un score (triche, pseudo déplacé)
+  app.get('/api/admin/classement', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!isAdmin(req)) return notFound(res);
+    const b = String(req.query.b || '');
+    res.json({ boards: board.list(), rows: b ? board.rowsOf(b) : [] });
+  });
+  app.post('/api/admin/classement/retirer', (req, res) => {
+    if (!isAdmin(req) || req.headers['x-hv'] !== '1') return notFound(res);
+    res.json({ ok: board.remove(String(req.query.b || ''), String(req.query.k || '')) });
   });
 
   app.get('/api/admin/stats', (req, res) => {

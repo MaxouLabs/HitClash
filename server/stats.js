@@ -240,4 +240,4 @@ const songsOf = safe((cat) => ({
     FROM cat_ranks WHERE cat = ? ORDER BY (games >= 2) DESC, 1.0 * rank_sum / games ASC, games DESC LIMIT 30`).all(cat),
 }));
 
-module.exports = { visit, visitorName, songsOf, event, track, roomGone, summary, getSetting, setSetting, sessionAdd, sessionValid, sessionDel };
+module.exports = { db, visit, visitorName, songsOf, event, track, roomGone, summary, getSetting, setSetting, sessionAdd, sessionValid, sessionDel };

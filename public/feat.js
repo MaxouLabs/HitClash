@@ -89,7 +89,8 @@ function featPicker(host) {
   return `
     <div class="panel-block"><h2 class="h2">Artistes de départ</h2>${seg('style', Object.entries(FEAT_STYLES).map(([k, v]) => [k, v.label]))}
       <p class="help">C'est juste le premier nom. Ensuite, tous les artistes sont permis.</p></div>
-    <div class="panel-block"><h2 class="h2">Temps par tour</h2>${seg('time', [15, 20, 30, 45].map((n) => [n, n + ' s']))}</div>
+    <div class="panel-block"><h2 class="h2">Temps par tour</h2>${seg('time', [15, 20, 30, 45].map((n) => [n, n + ' s']))}
+      ${S.players.length === 1 && f.time > 30 ? '<p class="help">À 45 s, la partie ne compte pas pour le classement.</p>' : ''}</div>
     ${S.players.length > 1 ? `<div class="panel-block"><h2 class="h2">Manches à gagner</h2>${seg('wins', [1, 2, 3].map((n) => [n, n]))}</div>` : ''}
     ${host ? '' : '<p class="help">C\'est le maître du jeu qui choisit.</p>'}`;
 }
@@ -121,8 +122,10 @@ function renderFeat() {
     L.ftView = null;
     L.ftCur = null;
     $app.innerHTML = `
-    <section class="ft n${f.order.length}" id="ftGame">
-      <div class="who-top ft-top"><p class="dim" id="ftHead"></p><div id="ftBar"></div></div>
+    <section class="ft n${f.order.length} ${S.board ? 'with-bd' : ''}" id="ftGame">
+      <div class="who-top ft-top"><p class="dim" id="ftHead"></p><div id="ftBar"></div>${boardSlot()}</div>
+      ${boardAside()}
+      <div class="ft-col">
       <div class="ft-arena" id="ftArena">
         ${featSeats(f)}
         <i class="ft-ball" id="ftBall"></i>
@@ -135,6 +138,7 @@ function renderFeat() {
       <div class="ft-proof" id="ftProof"></div>
       <div class="ft-zone" id="ftZone"></div>
       <div class="ft-chain" id="ftChain"></div>
+      </div>
     </section>`;
   }
   const view = f.id + ':' + f.status;
@@ -178,7 +182,7 @@ function renderFeat() {
         ball.style.setProperty('--c', turnP.color);
         ball.style.left = seat.style.left; ball.style.top = seat.style.top;
         setTimeout(() => { if (seat.isConnected) Fx.pop(seat.querySelector('.ft-ava'), 1.18); }, 380);
-        if (mine) Sfx.turn(); else Sfx.pass();
+        if (mine && !solo) Sfx.turn();
       }
       featZone(f, mine, turnP);
     } else {
@@ -228,6 +232,7 @@ function renderFeat() {
     }
   }
   featSub();
+  boardLive();
 }
 
 function featSub() {
@@ -311,7 +316,6 @@ function featZone(f, mine, turnP) {
     input.value = a.name;
     try {
       if (f.used.includes(Feat.norm(a.name))) return refuse(`${a.name} a déjà été cité.`);
-      Sfx.send();
       form.classList.add('wait');
       fb(`${f.cur.name} et ${a.name}, on cherche le morceau…`);
       const art = { id: a.id, name: a.name, picture: a.picture };
@@ -372,6 +376,7 @@ function renderFeatEnd() {
     <h1 class="mega">${multi ? h(w.name) : `<span id="endCount">${E.length}</span> feat${E.length > 1 ? 's' : ''}`}</h1>
     <p class="lede">${multi ? `est le dernier debout. La chaîne a tenu ${E.length} feat${E.length > 1 ? 's' : ''}.` : L.featNew ? 'Nouveau record !' : `Ton record : ${Math.max(L.featOld || 0, E.length)}.`}</p>
     ${multi ? `<ol class="end-scores">${scores.map((s, i) => `<li><span class="rk">${i + 1}</span>${dot(playerById(s.id) || s)}${E.rounds > 1 ? `<span class="dim small">${s.wins} manche${s.wins > 1 ? 's' : ''}</span>` : ''}<b>${s.score} feat${s.score > 1 ? 's' : ''}</b></li>`).join('')}</ol>` : ''}
+    ${boardEnd()}
     <h2 class="h2" style="margin-top:36px">La chaîne, morceau par morceau</h2>
     <ol class="ft-list">
       ${E.chain.map((x) => x.start
