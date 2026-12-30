@@ -870,7 +870,7 @@ main:has(.end-actions) { padding-bottom: 150px; }
 .ft-name.long { font-size: clamp(25px, 4.2vw, 48px); }
 .ft-sub { font-size: 20px; margin-top: 4px; min-height: 1.4em; color: var(--dim); font-variant-numeric: tabular-nums; }
 .ft-sub.hot b { color: #ff6b78; font-size: 1.35em; }
-.ft-seat { position: absolute; transform: translate(-50%, -50%); width: 120px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; transition: opacity .3s; opacity: .55; z-index: 2; }
+.ft-seat { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); width: 120px; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; transition: opacity .3s; opacity: .55; z-index: 2; }
 .ft-seat b { max-width: 100%; font-size: 17px; }
 .ft-seat small { font-size: 13px; color: var(--dim); min-height: 1.2em; }
 .ft-ava { width: 62px; height: 62px; border-radius: 50%; background: var(--c); color: #000; display: grid; place-items: center; font-size: 28px; font-weight: 800; font-stretch: 80%; transition: box-shadow .3s; }
@@ -976,3 +976,20 @@ body.kb .ft-proof { display: none; } body.kb .ft-sug { margin-top: 8px; }
 }
 body.kb .bd-strip { min-height: 30px; margin-top: 6px; padding: 3px 12px; font-size: 13px; } body.kb .bd-strip b { font-size: 15px; }
 @media (max-width: 720px) { .ft.with-bd.n1 .ft-arena { height: 204px; } .ft.with-bd { padding-top: 0; } .ft.with-bd .ft-zone { min-height: 100px; } }
+
+/* ---------- Battle de Feat à 5 joueurs et plus ---------- */
+.ft.many .ft-arena { height: clamp(300px, 46vh, 460px); }
+.ft.many .ft-center { top: 66%; width: 60%; }
+.ft.many .ft-disc { width: clamp(100px, 16vh, 180px); }
+.ft.many .ft-ava { width: 52px; height: 52px; font-size: 24px; } .ft.many .ft-seat { gap: 3px; }
+@media (max-width: 720px) {
+  .ft-seat { left: var(--mx); top: var(--my); }
+  .ft.many .ft-arena { height: 300px; } .ft.full .ft-arena { height: 326px; }
+  .ft.many .ft-center { width: 54%; } .ft.many .ft-disc { width: 92px; } .ft.many .ft-name { font-size: 30px; } .ft.many .ft-name.long { font-size: 23px; }
+  .ft.many .ft-seat { width: 72px; } .ft.many .ft-ava { width: 38px; height: 38px; font-size: 18px; } .ft.many .ft-seat b { font-size: 13px; }
+}
+.ft.many .ft-arena { margin-top: 18px; } .ft.many .ft-seat.on b { margin-top: 7px; }
+@media (max-width: 720px) {
+  .roster.lots { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; } .roster.lots li { min-width: 0; padding-top: 9px; padding-bottom: 9px; font-size: 17px; } .roster.lots b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .roster.lots .n, .roster.lots .dim { display: none; }
+}
+@media (max-width: 720px) and (max-height: 620px) { .ft.many .ft-arena { height: 262px; margin-top: 12px; } .ft.full .ft-arena { height: 284px; } .ft.many .ft-disc { width: 74px; } .ft.many .ft-zone { min-height: 100px; } }

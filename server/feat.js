@@ -53,6 +53,8 @@ class FeatRoom extends Room {
     this.settings = { time: 30, wins: 1, style: 'fr' };
   }
 
+  get maxPlayers() { return 10; }
+
   reset() {
     super.reset();
     clearTimeout(this.ftimer);
@@ -122,7 +124,7 @@ class FeatRoom extends Room {
     // joueur suivant encore en jeu, dans l'ordre de la table
     let i = f.order.indexOf(f.turn);
     let guard = 0;
-    do { i = (i + 1) % f.order.length; } while (!f.alive.has(f.order[i]) && guard++ < 10);
+    do { i = (i + 1) % f.order.length; } while (!f.alive.has(f.order[i]) && guard++ < f.order.length);
     f.turn = f.order[i];
     f.id = Math.random().toString(36).slice(2, 9);
     f.status = 'turn';

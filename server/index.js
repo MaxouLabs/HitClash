@@ -427,9 +427,10 @@ io.on('connection', (socket) => {
     if (!r || r.hostId !== socket.data.pid || r.phase !== 'lobby') throw new Error('Seul le maître du jeu peut changer de jeu');
     const Cls = MODE_CLASS[mode] || Room;
     if (r.mode === (MODE_CLASS[mode] ? mode : 'tournoi')) return ack && ack({ ok: true });
+    const nr = new Cls(r.code, { solo: r.solo && mode !== 'qui' }, broadcast);
+    if (r.players.size > nr.maxPlayers) throw new Error(`Ce jeu se joue à ${nr.maxPlayers} maximum, vous êtes ${r.players.size}`);
     clearTimeout(r.timer);
     clearTimeout(r.closeTimer);
-    const nr = new Cls(r.code, { solo: r.solo && mode !== 'qui' }, broadcast);
     nr.players = r.players;
     nr.hostId = r.hostId;
     nr.preset = r.preset;

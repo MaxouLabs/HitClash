@@ -150,7 +150,7 @@ const PAGES = [
     slug: 'battle-de-feat',
     nav: 'Battle de Feat',
     title: 'Battle de Feat : le jeu des featurings, en ligne entre potes · HitVersus',
-    desc: "Un artiste est donné : cite quelqu'un qui a fait un feat avec lui, puis au suivant. Chaque feat est prouvé par le morceau. Jeu gratuit, de 1 à 4 joueurs.",
+    desc: "Un artiste est donné : cite quelqu'un qui a fait un feat avec lui, puis au suivant. Chaque feat est prouvé par le morceau. Jeu gratuit, de 1 à 10 joueurs.",
     h1: 'Battle de Feat',
     lede: "Un artiste de départ. Chacun son tour, il faut citer un artiste qui a fait un feat avec le précédent. Celui qui sèche est éliminé. Le dernier debout gagne.",
     cta: { label: 'Lancer une Battle de Feat', href: '/?jeu=feat' },
@@ -644,7 +644,7 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
 - [C'est le son de qui ?](${SITE}/c-est-le-son-de-qui): un son passe, il faut deviner de quelle playlist de joueur il vient ; des intrus piègent les joueurs.
 - [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
 - [0,2 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe d'abord que pendant 0,2 seconde ; on tape l'artiste (1 point), le titre (1 point) ou les deux (3 points), multipliés de ×6 à ×1 selon la durée écoutée (0,2, 1, 2, 4, 8 ou 15 secondes).
-- [Battle de Feat](${SITE}/battle-de-feat): de 1 à 4 joueurs ; à tour de rôle, on cite un artiste qui a fait un feat avec le précédent ; chaque réponse est vérifiée et prouvée par un vrai morceau ; celui qui sèche est éliminé.
+- [Battle de Feat](${SITE}/battle-de-feat): de 1 à 10 joueurs ; à tour de rôle, on cite un artiste qui a fait un feat avec le précédent ; chaque réponse est vérifiée et prouvée par un vrai morceau ; celui qui sèche est éliminé.
 
 ## Blind tests par thème
 

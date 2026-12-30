@@ -7,7 +7,7 @@ const MAX_PLAYERS = 4;
 const SIZES = { courte: 64, moyenne: 128, longue: 256 };
 const MIN_SONGS = 16; // minimum pour un tournoi
 const BRACKET = 8; // taille du tableau final en duels (quarts, demies, finale)
-const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff'];
+const COLORS = ['#ff4d8d', '#3ddc97', '#ffb020', '#5b8cff', '#b98bff', '#ff7a45', '#35d0e6', '#e8e14a', '#ff9ec7', '#c9d2e3'];
 
 const F = process.env.FAST === '1' ? Number(process.env.FAST_F || 0.02) : 1; // accéléré pour les tests automatiques
 const RESULT_MS_GROUP = 3500 * F; // affichage du résultat d'une poule
@@ -128,11 +128,13 @@ class Room {
   }
 
   // ---------- Joueurs ----------
+  get maxPlayers() { return MAX_PLAYERS; } // la Battle de Feat en accepte plus
+
   addPlayer(id, name) {
     if (this.players.has(id)) return this.players.get(id);
     if (this.phase !== 'lobby') throw new Error('La partie a déjà commencé');
     if (this.solo && this.players.size >= 1) throw new Error('Ce salon est en mode solo');
-    if (this.players.size >= MAX_PLAYERS) throw new Error('Salon complet (4 joueurs max)');
+    if (this.players.size >= this.maxPlayers) throw new Error(`Salon complet (${this.maxPlayers} joueurs max)`);
     const used = new Set([...this.players.values()].map((p) => p.color));
     const p = {
       id,
@@ -761,6 +763,7 @@ class Room {
     const st = {
       code: this.code,
       solo: this.solo,
+      maxPlayers: this.maxPlayers,
       mode: this.mode,
       preset: this.preset || null,
       phase: this.phase,

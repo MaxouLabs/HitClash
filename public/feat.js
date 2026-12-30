@@ -70,7 +70,7 @@ const FEAT_STYLES = {
   pop: { label: 'Pop et hits', names: ['Rihanna', 'David Guetta', 'Beyoncé', 'Bruno Mars', 'Justin Bieber', 'Dua Lipa', 'Calvin Harris', 'Shakira', 'Pitbull', 'Ed Sheeran', 'The Weeknd', 'Ariana Grande', 'Major Lazer', 'Bad Bunny', 'J Balvin', 'DJ Snake', 'Sean Paul', 'Akon', 'Stromae', 'Angèle', 'Coldplay', 'Selena Gomez', 'Lady Gaga', 'Sia', 'Black Eyed Peas'] },
 };
 Feat.starters = async function (style) {
-  const names = [...(FEAT_STYLES[style] || FEAT_STYLES.fr).names].sort(() => Math.random() - 0.5).slice(0, 12);
+  const names = [...(FEAT_STYLES[style] || FEAT_STYLES.fr).names].sort(() => Math.random() - 0.5).slice(0, S && S.players.length > 4 ? 24 : 12); // un nouvel artiste après chaque élimination : il en faut plus à 10
   const l = await Promise.all(names.map((n) => this.search(n).then((r) => r[0]).catch(() => null)));
   return l.filter(Boolean);
 };
@@ -100,16 +100,25 @@ function bindFeatPicker() {
 
 // ---------- La table ----------
 // places autour de l'artiste, dans l'ordre des tours. Je suis toujours en bas à gauche.
+// À partir de 5 joueurs : des places de chaque côté, et une rangée en haut. [x, y] en %.
 const FEAT_SEATS = { 1: [], 2: [[13, 52], [87, 52]], 3: [[13, 66], [50, 15], [87, 66]], 4: [[13, 78], [13, 24], [87, 24], [87, 78]] };
+function featPlaces(n, tel) {
+  if (n <= 4) return FEAT_SEATS[n];
+  // au téléphone la largeur manque : plus de monde sur les côtés ; sur PC, plus de monde en haut
+  const side = tel ? (n >= 8 ? 3 : 2) : 2, top = n - side * 2;
+  const x = tel ? 11 : 8, ys = side === 3 ? [88, 62, 36] : tel ? [84, 50] : [82, 46];
+  const w = tel ? [0, 0, 36, 56, 76][top] || 0 : Math.min(74, 19 * (top - 1));
+  return [...ys.map((y) => [x, y]), ...Array.from({ length: top }, (_, i) => [top === 1 ? 50 : 50 - w / 2 + (w * i) / (top - 1), 11]), ...[...ys].reverse().map((y) => [100 - x, y])];
+}
 
 function featSeats(f) {
   const n = f.order.length;
   if (n < 2) return '';
   const at = Math.max(0, f.order.indexOf(S.you));
+  const pc = featPlaces(n, false), tel = featPlaces(n, true);
   return f.order.map((_, i) => f.order[(at + i) % n]).map((id, i) => {
     const p = playerById(id) || { name: '?', color: '#888' };
-    const [x, y] = FEAT_SEATS[n][i];
-    return `<div class="ft-seat" data-seat="${h(id)}" style="--c:${p.color};left:${x}%;top:${y}%"><span class="ft-ava">${initial(p.name)}</span><b class="ellipsis">${id === S.you ? 'Toi' : h(p.name)}</b><small></small></div>`;
+    return `<div class="ft-seat" data-seat="${h(id)}" style="--c:${p.color};--x:${pc[i][0]}%;--y:${pc[i][1]}%;--mx:${tel[i][0]}%;--my:${tel[i][1]}%"><span class="ft-ava">${initial(p.name)}</span><b class="ellipsis">${id === S.you ? 'Toi' : h(p.name)}</b><small></small></div>`;
   }).join('');
 }
 
@@ -122,7 +131,7 @@ function renderFeat() {
     L.ftView = null;
     L.ftCur = null;
     $app.innerHTML = `
-    <section class="ft n${f.order.length} ${S.board ? 'with-bd' : ''}" id="ftGame">
+    <section class="ft n${f.order.length} ${f.order.length > 4 ? 'many' : ''} ${f.order.length > 7 ? 'full' : ''} ${S.board ? 'with-bd' : ''}" id="ftGame">
       <div class="who-top ft-top"><p class="dim" id="ftHead"></p><div id="ftBar"></div>${boardSlot()}</div>
       ${boardAside()}
       <div class="ft-col">
@@ -180,7 +189,7 @@ function renderFeat() {
       const seat = $app.querySelector(`[data-seat="${CSS.escape(f.turn)}"]`), ball = $('ftBall');
       if (seat && ball) {
         ball.style.setProperty('--c', turnP.color);
-        ball.style.left = seat.style.left; ball.style.top = seat.style.top;
+        ball.style.left = seat.offsetLeft + 'px'; ball.style.top = seat.offsetTop + 'px';
         setTimeout(() => { if (seat.isConnected) Fx.pop(seat.querySelector('.ft-ava'), 1.18); }, 380);
         if (mine && !solo) Sfx.turn();
       }

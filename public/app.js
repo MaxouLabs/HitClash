@@ -894,7 +894,7 @@ function renderHome() {
       <div><b>Niska</b><p>À toi de citer quelqu'un qui a fait un feat avec lui. Le jeu trouve le morceau et le joue : c'est la preuve.</p></div>
       <div><b>Booba</b><p>Au joueur suivant de trouver un feat avec Niska, et ainsi de suite. Trop lent ou à sec, tu sors. Le dernier debout gagne.</p></div>
     </div>
-    <p class="help" style="margin-top:18px">De 2 à 4 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible et tu entres au classement.</p>
+    <p class="help" style="margin-top:18px">De 2 à 10 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible et tu entres au classement.</p>
     <div class="bd-homes"><div id="bdHome1"></div><div id="bdHome2"></div><div id="bdHome3"></div></div>
   </section>` : packHome ? `
   <section class="presets">
@@ -1039,7 +1039,7 @@ function renderLobby() {
     : (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
   const enough = true; // on peut lancer seul : la partie se joue alors comme en solo
   const invite = location.origin + '/?r=' + S.code;
-  const free = 4 - S.players.length;
+  const free = (S.maxPlayers || 4) - S.players.length;
 
   $app.innerHTML = `
   <section class="lobby">
@@ -1049,7 +1049,7 @@ function renderLobby() {
         : `<p class="dim">Code du salon</p>
            <div class="lobby-code">${h(S.code)}</div>
            <button class="textbtn" id="copy">Copier le lien d'invitation</button>`}
-      <ul class="roster">
+      <ul class="roster ${S.players.length > 5 ? 'lots' : ''}">
         ${S.players.map((p) => `
           <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
             <span class="swatch"></span>

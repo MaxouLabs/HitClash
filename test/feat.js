@@ -21,7 +21,7 @@ const proof = (a, b, i) => ({ did: 'demo' + i, title: 'Morceau ' + i, artist: `$
   if (st.error) throw new Error(st.error);
   const plays = {}, seen = new Set(), turns = []; let hits = 0;
   const t0 = Date.now();
-  while (Date.now() - t0 < 60000) {
+  while (Date.now() - t0 < (+process.env.MAX_MS || 60000)) {
     await new Promise((r) => setTimeout(r, 5));
     const S = cs[0].st;
     if (S.phase === 'end') break;
