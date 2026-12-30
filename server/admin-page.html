@@ -121,7 +121,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const h = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const MODE = { tournoi: 'HitVersus', qui: "C'est le son de qui ?", aveugle: "Classement à l'aveugle", seconde: '0,2 seconde', feat: 'Battle de Feat' };
+const MODE = { tournoi: 'HitVersus', qui: "C'est le son de qui ?", aveugle: "Classement à l'aveugle", seconde: '0,2 seconde', feat: 'Battle de Feat', fan: 'Vrai fan', plus: 'Plus ou moins' };
 const PHASE = { lobby: 'Salon', preparing: 'Préparation', playing: 'En jeu', end: 'Fin' };
 const fmt = (n) => Number(n || 0).toLocaleString('fr-FR');
 const dur = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} j`;
@@ -227,7 +227,7 @@ async function loadBoards() {
   const r = await api('/api/admin/classement?b=' + encodeURIComponent(bd || ''));
   const l = r.boards || [];
   if (!bd && l.length) { bd = l[0].board; return loadBoards(); }
-  $('board').innerHTML = l.length ? l.map((x) => `<option value="${h(x.board)}" ${x.board === bd ? 'selected' : ''}>${x.mode === 'feat' ? 'Battle de Feat' : '0,2 seconde'} : ${h(x.title)} (${x.n})</option>`).join('') : '<option>Pas encore de score</option>';
+  $('board').innerHTML = l.length ? l.map((x) => `<option value="${h(x.board)}" ${x.board === bd ? 'selected' : ''}>${h(MODE[x.mode] || x.mode)} : ${h(x.title)} (${x.n})</option>`).join('') : '<option>Pas encore de score</option>';
   $('board').disabled = !l.length;
   table('scores', [['#', 'num'], ['Pseudo'], ['Score', 'num'], ['Le'], ['']],
     (r.rows || []).map((x, i) => [i + 1, h(x.name), fmt(x.score), when(x.at), `<button class="btn ghost" data-k="${h(x.k)}" data-n="${h(x.name)}">Retirer</button>`]), 'Pas encore de score.');

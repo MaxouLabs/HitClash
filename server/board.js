@@ -5,6 +5,7 @@
 // =====================================================================
 const crypto = require('crypto');
 const { db } = require('./stats');
+const { ARTISTS, byId } = require('./artists');
 
 db.exec(`CREATE TABLE IF NOT EXISTS scores (
   board TEXT, k TEXT, name TEXT, score INTEGER, at INTEGER, PRIMARY KEY (board, k)
@@ -19,7 +20,9 @@ const KEEP_DAYS = 365;
 
 // seuls les packs du site ont un classement (pas les playlists des joueurs, impossibles à comparer)
 const PACKS = new Set(['Années 70', 'Années 80', 'Années 90', 'Années 2000', 'Années 2010', 'Années 2020', 'Le top du moment', 'Rap FR', 'Rap US & UK', 'Pop', 'R&B', 'Rock', 'Dance', 'Électro', 'Chanson française', 'Latino', 'Soul & Funk', 'Afro', 'Reggae', 'Rap FR old school', 'K-pop', 'Métal', 'Indé', 'Folk', 'Jazz', 'Blues', 'Country', 'Disney', 'Musiques de films', 'Jeux vidéo', 'Soirée', 'Love songs', 'Hits TikTok']);
+const WHO = { tout: 'Artistes', fr: 'Artistes rap FR', us: 'Artistes rap US', pop: 'Artistes pop' }; // « Plus ou moins » sur les artistes
 const STYLES = { fr: 'Rap FR', us: 'Rap US', pop: 'Pop et hits' };
+const FANS = new Set(ARTISTS.filter((a) => a.disco).map((a) => a.name));
 const SONGS = 10; // « 0,2 seconde » : seuls les 10 premiers sons comptent, quelle que soit la longueur de la partie
 const MAX_TIME = 30; // Battle de Feat : au-delà de 30 s par tour, la partie n'est pas classée
 
@@ -51,9 +54,20 @@ function boardOf(room) {
     const n = room.f && room.phase !== 'lobby' ? room.f.order.length : room.players.size;
     return n === 1 && room.settings.time <= MAX_TIME && STYLES[room.settings.style] ? 'feat|' + room.settings.style : null;
   }
+  // « Plus ou moins » : la série sans faute, en solo
+  if (room.mode === 'plus') {
+    const n = room.phase !== 'lobby' && room.uOrder ? room.uOrder.length : room.players.size;
+    return n !== 1 ? null : room.preset ? (PACKS.has(room.preset.name) ? 'plus|' + room.preset.name : null) : 'plus|' + room.settings.who;
+  }
+  // « Vrai fan » : un classement par artiste connu, en solo, toujours sur 3 albums
+  if (room.mode === 'fan') {
+    const n = room.phase !== 'lobby' && room.vPlayers ? room.vPlayers.length : room.players.size;
+    const a = room.settings.artist && byId.get(room.settings.artist.id), k = room.phase === 'lobby' ? 3 : room.vAlbums.length;
+    return n === 1 && a && a.disco && room.settings.albums === 3 && k === 3 && room.settings.time <= 60 ? 'fan|' + a.name : null;
+  }
   return null;
 }
-const titleOf = (b) => { const [m, c] = b.split('|'); return m === 'feat' ? STYLES[c] : c; };
+const titleOf = (b) => { const [m, c] = b.split('|'); return m === 'feat' ? STYLES[c] : m === 'plus' ? WHO[c] || c : c; };
 
 function best(board, player) {
   const k = keyOf(player), e = k && (boards.get(board) || []).find((x) => x.k === k);
@@ -95,7 +109,7 @@ function view(board, player, live) {
 }
 
 const top = (board, n = 5) => ({ title: titleOf(board), total: (boards.get(board) || []).length, rows: (boards.get(board) || []).slice(0, n).map((x, i) => ({ rank: i + 1, name: x.name, score: x.score })) });
-const valid = (mode, cat) => (mode === 'seconde' && PACKS.has(cat)) || (mode === 'feat' && !!STYLES[cat]) ? mode + '|' + cat : null;
+const valid = (mode, cat) => (mode === 'seconde' && PACKS.has(cat)) || (mode === 'feat' && !!STYLES[cat]) || (mode === 'plus' && (!!WHO[cat] || PACKS.has(cat))) || (mode === 'fan' && FANS.has(cat)) ? mode + '|' + cat : null;
 
 // admin
 const list = () => [...boards.entries()].filter(([, l]) => l.length).map(([b, l]) => ({ board: b, mode: b.split('|')[0], title: titleOf(b), n: l.length })).sort((a, b) => b.n - a.n);

@@ -107,6 +107,7 @@ const Deezer = {
           artist: (t.artist && t.artist.name) || '',
           preview: t.preview,
           cover: (t.album && (t.album.cover_big || t.album.cover_medium)) || head.cover_big || null,
+          rank: t.rank || 0,
         });
       }
       next = page.next || null;
@@ -234,6 +235,7 @@ const mapDz = (t, fallbackCover) => ({
   artist: (t.artist && t.artist.name) || '',
   preview: t.preview,
   cover: (t.album && (t.album.cover_big || t.album.cover_medium)) || fallbackCover || null,
+  rank: t.rank || 0, // popularité sur Deezer (« Plus ou moins »)
 });
 const Presets = {
   // pochettes des packs livrées avec le site : affichage instantané, sans interroger Deezer à chaque visite
@@ -663,8 +665,9 @@ const Timeline = {
 const urlRoom = new URLSearchParams(location.search).get('r');
 // Lien direct vers un jeu depuis les pages de présentation : /?jeu=qui
 const urlGame = new URLSearchParams(location.search).get('jeu');
+const urlArtist = new URLSearchParams(location.search).get('artiste'); // /?jeu=fan&artiste=Ninho
 const urlPack = new URLSearchParams(location.search).get('pack');
-if (['tournoi', 'qui', 'aveugle', 'seconde', 'feat'].includes(urlGame)) {
+if (['tournoi', 'qui', 'aveugle', 'seconde', 'feat', 'fan', 'plus'].includes(urlGame)) {
   L.homeMode = urlGame;
   history.replaceState(null, '', '/');
 }
@@ -675,7 +678,7 @@ if (urlPack) {
   const found = DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label }))
     .concat(ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label })))
     .find((x) => packSlug(x.label) === urlPack);
-  if (found) { L.homePack = found; if (!['aveugle', 'seconde'].includes(urlGame)) L.homeMode = 'tournoi'; }
+  if (found) { L.homePack = found; if (!['aveugle', 'seconde', 'plus'].includes(urlGame)) L.homeMode = 'tournoi'; }
   history.replaceState(null, '', '/');
 }
 
@@ -736,6 +739,8 @@ function render() {
   if (S.mode === 'qui') return S.phase === 'end' ? renderWhoEnd() : renderWho();
   if (S.mode === 'aveugle') return S.phase === 'end' ? renderBlindEnd() : renderBlind();
   if (S.mode === 'feat') return S.phase === 'end' ? renderFeatEnd() : renderFeat();
+  if (S.mode === 'fan') return S.phase === 'end' ? renderFanEnd() : renderFan();
+  if (S.mode === 'plus') return S.phase === 'end' ? renderPlusEnd() : renderPlus();
   if (S.mode === 'seconde') return S.phase === 'end' ? renderSecondEnd() : renderSecond();
   if (S.phase === 'playing') return renderGame();
   if (S.phase === 'end') return renderEnd();
@@ -750,6 +755,11 @@ document.getElementById('logo').addEventListener('click', (e) => {
 async function startData() {
   if (S.mode === 'qui') { toast('Préparation des intrus…'); return { decoys: await loadDecoys() }; }
   if (S.mode === 'feat') { toast('On choisit les artistes…'); return { starters: await Feat.starters((S.featSet || {}).style).catch(() => []) }; }
+  if (S.mode === 'fan' && (S.fanSet || {}).artist) {
+    const st = Fan.state;
+    if (!st || !st.done) toast('On ouvre sa discographie…');
+    return { albums: await Disco.albums(S.fanSet.artist, S.fanSet.albums).catch(() => []) };
+  }
   return {};
 }
 async function leave() {
@@ -837,16 +847,18 @@ function dailyTheme(mode = 'aveugle') {
   const all = [...DECADES.map((d) => ({ kind: 'decade', id: d.id, label: d.label })), ...ALL_GENRES.map((g) => ({ kind: 'genre', id: g.id, label: g.label }))];
   const day = Math.floor((Date.now() + 3600e3) / 864e5);
   // « 1 seconde » a son propre thème du jour, différent du classement à l'aveugle
-  return all[(day * 7 + (mode === 'seconde' ? 11 : 3)) % all.length];
+  return all[(day * 7 + (mode === 'seconde' ? 11 : mode === 'plus' ? 19 : 3)) % all.length];
 }
 // jeux qui se lancent directement sur un pack (thème du jour, genres…)
-const PACK_MODES = ['aveugle', 'seconde'];
+const PACK_MODES = ['aveugle', 'seconde', 'plus'];
 const HOME_TEXT = {
   tournoi: { t: ['Vos playlists.', 'Un seul son.'], l: "Tout se mélange à l'aveugle. Votez jusqu'au dernier son debout." },
   qui: { t: ["C'est le son", 'de qui ?'], l: 'Chacun met sa playlist. Un son passe : devine à qui il appartient.' },
   aveugle: { t: ['Classe-les', "à l'aveugle."], l: '10 sons arrivent un par un. Place chacun de 1 à 10 sans savoir ce qui vient après.' },
   seconde: { t: ['0,2 seconde.', 'Trouve le son.'], l: "Un son passe, à peine le temps de cligner des yeux. Trouve l'artiste, le titre, ou les deux." },
   feat: { t: ['Battle', 'de Feat.'], l: "Un artiste. Trouve quelqu'un qui a fait un feat avec lui, et passe la balle. Celui qui sèche est éliminé." },
+  fan: { t: ['Vrai fan ?', 'Prouve-le.'], l: "Un artiste. Retrouve ses albums à la pochette floue, puis les sons et les feats qu'il y a dedans." },
+  plus: { t: ['Plus', 'ou moins ?'], l: "Le deuxième artiste a plus ou moins de fans que le premier ? Et ce son, plus ou moins populaire ? Une erreur et c'est fini." },
 };
 
 function renderHome() {
@@ -896,8 +908,18 @@ function renderHome() {
     </div>
     <p class="help" style="margin-top:18px">De 2 à 10 joueurs, chacun sur son téléphone. En solo, tu enchaînes le plus de feats possible et tu entres au classement.</p>
     <div class="bd-homes"><div id="bdHome1"></div><div id="bdHome2"></div><div id="bdHome3"></div></div>
-  </section>` : packHome ? `
-  <section class="presets">
+  </section>` : L.homeMode === 'fan' ? fanHome() : packHome ? `
+  <section class="presets ${L.homeMode === 'plus' ? 'mode-info' : ''}">
+    ${L.homeMode === 'plus' ? `
+    <div class="steps">
+      <div><b>Plus ?</b><p>Tu vois le nombre de fans du premier artiste. Le deuxième en a plus, ou moins ?</p></div>
+      <div><b>Encore</b><p>Le chiffre tombe, un nouvel artiste arrive. Les écarts se resserrent au fil de la partie.</p></div>
+      <div><b>3 vies</b><p>De 2 à 10 joueurs, tout le monde répond en même temps et le dernier debout gagne. En solo, une erreur et c'est fini.</p></div>
+    </div>
+    <h2 class="h2 presets-title">Avec des artistes</h2>
+    <div class="pl-whos">${Object.entries(PLUS_WHO).map(([k, l]) => `<button class="pill ghost" type="button" data-who="${k}">${k === 'tout' ? 'Tous les artistes' : l}</button>`).join('')}</div>
+    <div id="bdPlus"></div>
+    <h2 class="h2 presets-title">Avec des sons</h2>` : ''}
     ${L.homeMode === 'seconde' ? `
     <div class="steps sec-steps">
       <div><b>0,2 s</b><p>C'est tout ce que tu entends au début. Ensuite tu peux écouter 1, 2, 4, 8 puis 15 secondes.</p></div>
@@ -909,15 +931,15 @@ function renderHome() {
       <span class="daily-text">
         <span class="daily-kicker">Thème du jour</span>
         <span class="mega daily-name">${h(theme.label)}</span>
-        <span class="lede">${L.homeMode === 'seconde' ? '10 sons de ce thème à reconnaître en 0,2 seconde. Un nouveau thème chaque jour.' : '10 sons de ce thème, un par un. Un nouveau thème chaque jour.'}</span>
+        <span class="lede">${L.homeMode === 'seconde' ? '10 sons de ce thème à reconnaître en 0,2 seconde. Un nouveau thème chaque jour.' : L.homeMode === 'plus' ? 'Quel son est le plus populaire en ce moment ? Un nouveau thème chaque jour.' : '10 sons de ce thème, un par un. Un nouveau thème chaque jour.'}</span>
         <span class="pill daily-go">Jouer ce thème</span>
       </span>
     </button>
-    <button class="random own-artist" id="ownArtist" type="button">
+    ${L.homeMode === 'plus' ? '' : `<button class="random own-artist" id="ownArtist" type="button">
       <span class="dice" aria-hidden="true">♫</span>
       <span class="random-text"><b>Avec vos playlists ou vos artistes</b><span class="dim">Collez vos playlists Spotify ou Deezer, ou tapez vos artistes préférés dans le salon. ${L.homeMode === 'seconde' ? 'Les sons à trouver' : 'Les 10 sons'} sont tirés de tout ça.</span></span>
       <span class="pill ghost random-go">Choisir mes sons</span>
-    </button>
+    </button>`}
     ${L.homeMode === 'seconde' ? '<div id="bdHome"></div>' : ''}
     <h2 class="h2 presets-title">Par décennie</h2>
     <div class="pcards">${DECADES.map((d) => `
@@ -971,6 +993,7 @@ function renderHome() {
     renderHome();
   }));
   Presets.fillCovers();
+  if (L.homeMode === 'plus') boardHome('bdPlus', 'plus', 'tout');
   if (L.homeMode === 'seconde') boardHome('bdHome', 'seconde', theme.label);
   if (L.homeMode === 'feat') ['fr', 'us', 'pop'].forEach((c, i) => boardHome('bdHome' + (i + 1), 'feat', c));
   for (const [k, url] of Object.entries(Presets.covers)) document.querySelectorAll(`[data-cover-key="${k}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
@@ -992,9 +1015,12 @@ function renderHome() {
   };
   const enter = async (ev, data) => {
     const r = await call(ev, data);
-    if (r.error) return toast(r.error, 'error');
+    if (r.error) { toast(r.error, 'error'); return false; }
     store.set('sc-session', { code: r.code, pid: r.pid, secret: r.secret });
+    return true;
   };
+  if (L.homeMode === 'fan') bindFanHome(async () => { const n = getName(); return !!n && enter('create', { name: n, mode: 'fan' }); });
+  $app.querySelectorAll('[data-who]').forEach((b) => (b.onclick = async () => { const n = getName(); if (n && await enter('create', { name: n, mode: 'plus' })) call('settings', { plus: { who: b.dataset.who } }); }));
   const startPreset = (kind, id) => { const n = getName(); if (n) loadPack(kind, id, { name: n, mode: PACK_MODES.includes(L.homeMode) ? L.homeMode : 'tournoi' }); };
   const join = () => {
     const n = getName();
@@ -1034,9 +1060,14 @@ function renderLobby() {
   const mode = S.mode || 'tournoi';
   const ready = mode === 'qui' ? S.players.length >= 2 && S.players.every((p) => p.songs > 0)
     : mode === 'feat' ? true
+    : mode === 'fan' ? !!(S.fanSet || {}).artist
+    : mode === 'plus' ? !S.preset || (S.plusSet || {}).usable >= 10
     : mode === 'aveugle' ? total >= 10
     : mode === 'seconde' ? total >= (S.secCount || 10)
     : (S.preset ? total > 0 : S.players.every((p) => p.songs > 0)) && (S.available || 0) >= 16;
+  const free4 = mode === 'feat' || mode === 'fan' || mode === 'plus'; // jeux sans playlist à ajouter
+  const prevF = document.getElementById('fanQ');
+  const keepF = prevF ? { v: prevF.value, f: document.activeElement === prevF } : null;
   const enough = true; // on peut lancer seul : la partie se joue alors comme en solo
   const invite = location.origin + '/?r=' + S.code;
   const free = (S.maxPlayers || 4) - S.players.length;
@@ -1045,7 +1076,7 @@ function renderLobby() {
   <section class="lobby">
     <div>
       ${S.solo
-        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">${mode === 'feat' ? 'Enchaîne le plus de feats possible avant de sécher.' : mode === 'tournoi' ? 'Ajoute une ou plusieurs playlists, puis lance le tournoi.' : 'Choisis un pack tout prêt, ou ajoute tes playlists et tes artistes, puis lance la partie.'}</p>`
+        ? `<h1 class="big">Partie solo</h1><p class="lede" style="margin-top:16px">${mode === 'feat' ? 'Enchaîne le plus de feats possible avant de sécher.' : mode === 'fan' ? 'Choisis un artiste, puis prouve que tu connais ses albums.' : mode === 'plus' ? 'Enchaîne les bonnes réponses. La première erreur arrête tout.' : mode === 'tournoi' ? 'Ajoute une ou plusieurs playlists, puis lance le tournoi.' : 'Choisis un pack tout prêt, ou ajoute tes playlists et tes artistes, puis lance la partie.'}</p>`
         : `<p class="dim">Code du salon</p>
            <div class="lobby-code">${h(S.code)}</div>
            <button class="textbtn" id="copy">Copier le lien d'invitation</button>`}
@@ -1054,7 +1085,7 @@ function renderLobby() {
           <li class="${p.connected ? '' : 'off'}" style="--c:${p.color}">
             <span class="swatch"></span>
             <b>${h(p.name)}</b>${p.id === S.you && !S.solo ? '<span class="dim small">toi</span>' : ''}${p.id === S.hostId && !S.solo ? '<span class="dim small">maître du jeu</span>' : ''}
-            <span class="n">${S.preset || mode === 'feat' ? (p.connected ? 'prêt' : '') : p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
+            <span class="n">${S.preset || free4 ? (p.connected ? 'prêt' : '') : p.songs ? `${p.songs} sons` : 'pas encore de playlist'}</span>
           </li>`).join('')}
       </ul>
       ${!S.solo && free > 0 ? `<p class="help">Encore ${free} place${free > 1 ? 's' : ''}.</p>` : ''}
@@ -1065,19 +1096,19 @@ function renderLobby() {
       ${host && !S.solo ? `
       <div class="panel-block game-switch">
         <div class="modes in-lobby">${Object.entries(MODES).map(([k, m]) => `<button class="${k === mode ? 'on' : ''}" data-switch="${k}" type="button">${h(m.label)}</button>`).join('')}</div>
-        ${mode !== 'qui' && mode !== 'feat' ? `<div class="pack-actions">
-          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
-          ${S.preset ? '<button class="textbtn" id="clearPack">Mettre nos propres playlists</button>' : ''}
+        ${mode !== 'qui' && mode !== 'feat' && mode !== 'fan' ? `<div class="pack-actions">
+          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : mode === 'plus' ? 'Jouer plutôt avec des sons' : 'Choisir un pack tout prêt'}</button>
+          ${S.preset ? `<button class="textbtn" id="clearPack">${mode === 'plus' ? 'Revenir aux artistes' : 'Mettre nos propres playlists'}</button>` : ''}
         </div>` : ''}
       </div>` : !S.solo ? `<p class="dim game-label">${h(MODES[mode].label)}</p>` : `
       <div class="panel-block game-switch">
         <p class="dim game-label">${h(MODES[mode].label)}</p>
-        ${mode === 'feat' ? '' : `<div class="pack-actions">
-          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : 'Choisir un pack tout prêt'}</button>
-          ${S.preset ? '<button class="textbtn" id="clearPack">Mettre mes propres playlists</button>' : ''}
+        ${mode === 'feat' || mode === 'fan' ? '' : `<div class="pack-actions">
+          <button class="textbtn" id="pickPack">${S.preset ? 'Changer de pack' : mode === 'plus' ? 'Jouer plutôt avec des sons' : 'Choisir un pack tout prêt'}</button>
+          ${S.preset ? `<button class="textbtn" id="clearPack">${mode === 'plus' ? 'Revenir aux artistes' : 'Mettre mes propres playlists'}</button>` : ''}
         </div>`}
       </div>`}
-      ${mode === 'feat' ? featPicker(host) : S.preset ? `
+      ${mode === 'feat' ? featPicker(host) : mode === 'fan' ? fanPicker(host) : mode === 'plus' ? plusPicker(host) : S.preset ? `
       <div class="panel-block preset-block">
         ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
         <div>
@@ -1109,7 +1140,7 @@ function renderLobby() {
         </ul>` : ''}
       </div>`}
 
-      ${mode === 'aveugle' || mode === 'feat' ? '' : `<div class="panel-block">
+      ${mode === 'aveugle' || free4 ? '' : `<div class="panel-block">
         <h2 class="h2">${mode === 'qui' || mode === 'seconde' ? 'Nombre de sons' : 'Durée de la partie'}</h2>
         ${mode === 'qui' ? whoRoundsPicker(host) : mode === 'seconde' ? secCountPicker(host) : sizePicker(host)}
       </div>`}
@@ -1117,7 +1148,7 @@ function renderLobby() {
       <div class="start-zone">
         ${host
           ? `<button class="pill huge" id="start" ${ready && enough ? '' : 'disabled'}>${mode === 'tournoi' ? 'Lancer le tournoi' : 'Lancer la partie'}</button>
-             <span class="dim">${mode === 'qui' && S.players.length < 2 ? 'Il faut au moins 2 joueurs : donne le code à tes potes.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
+             <span class="dim">${mode === 'qui' && S.players.length < 2 ? 'Il faut au moins 2 joueurs : donne le code à tes potes.' : !ready && mode === 'fan' ? 'Choisis d’abord un artiste.' : !ready && mode === 'plus' ? 'Pas assez de sons dans ce pack pour ce jeu.' : !ready ? ((S.available || 0) < 16 && S.players.every((p) => p.songs > 0) ? 'Pas encore assez de sons différents.' : 'Chaque joueur doit ajouter une playlist.') : S.players.length === 1 && !S.solo ? 'Seul, tu joues en solo. Ou donne le code à tes potes.' : ''}</span>`
           : `<span class="dim">Le maître du jeu lancera la partie quand tout le monde sera prêt.</span>`}
       </div>
     </div>
@@ -1153,6 +1184,8 @@ function renderLobby() {
   }
   bindArtistPicker(keepA);
   if (host && mode === 'feat') bindFeatPicker();
+  if (host && mode === 'plus') bindPlusPicker();
+  if (host && mode === 'fan') { bindFanPicker(keepF); Fan.prepare(); Fan.status(); }
   $app.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => call('removeLink', { idx: +b.dataset.rm })));
   if (host) $app.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => call('settings', { size: b.dataset.size })));
   if (host) $app.querySelectorAll('[data-rounds]').forEach((b) => (b.onclick = () => call('settings', { rounds: +b.dataset.rounds })));

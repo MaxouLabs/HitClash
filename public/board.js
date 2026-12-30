@@ -1,6 +1,6 @@
 'use strict';
 // Classement en direct : panneau à droite sur PC, une ligne sous la barre de temps au téléphone (on la touche pour tout voir).
-const BD_UNIT = () => (S && S.mode === 'feat' ? ['feat', 'feats'] : ['pt', 'pts']);
+const BD_UNIT = () => (S && S.mode === 'feat' ? ['feat', 'feats'] : S && S.mode === 'plus' ? ['bonne', 'bonnes'] : ['pt', 'pts']);
 const bdPts = (n) => `${n} ${BD_UNIT()[n > 1 ? 1 : 0]}`;
 const bdRank = (n) => (n === 1 ? '1er' : n + 'e');
 
@@ -18,7 +18,7 @@ function boardPanel(b, title) {
     ${b.live ? `<p class="bd-goal">${boardGoal(b)}</p>${b.best ? `<p class="dim small">Ton record : ${bdPts(b.best)}</p>` : ''}` : b.total > b.rows.length ? `<p class="dim small">${b.total} joueurs classés</p>` : ''}</aside>`;
 }
 // salon : à gauche sur PC ; sous le bouton « Lancer » au téléphone, pour qu'il reste visible
-const boardLobby = (where) => (S.board ? `<div class="bd-lobby ${where}">${boardPanel(S.board)}<p class="help">${S.mode === 'seconde' ? 'Les 10 premiers sons comptent. ' : 'En solo. '}Ton pseudo et ton meilleur score s’affichent dans ce classement public.</p></div>` : '');
+const boardLobby = (where) => (S.board ? `<div class="bd-lobby ${where}">${boardPanel(S.board)}<p class="help">${S.mode === 'seconde' ? 'Les 10 premiers sons comptent. ' : S.mode === 'fan' ? 'En solo, sur 3 albums. ' : 'En solo. '}Ton pseudo et ton meilleur score s’affichent dans ce classement public.</p></div>` : '');
 // emplacements à mettre dans l'écran de jeu
 const boardSlot = () => (S.board ? '<button class="bd-strip" id="bdStrip" type="button"></button>' : '');
 const boardAside = () => (S.board ? `<div class="bd-side" id="bdSide">${boardPanel(S.board)}</div>` : '');
