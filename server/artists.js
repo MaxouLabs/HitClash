@@ -1,7 +1,7 @@
 'use strict';
-// Artistes connus : fiche Deezer, nombre de fans (relevé le 30/12/2026), photo.
-// Servent à « Plus ou moins » (thème Artistes) et à « Vrai fan » (artistes proposés, classements).
-// * = mis en avant dans « Vrai fan » ; - = pas assez d'albums pour y jouer
+// Artistes connus : fiche Deezer, nombre de fans Deezer (indicatif, non affiché), photo.
+// Servent à « Plus ou moins » (avec les écoutes Spotify de ecoutes.js) et à « Tracklist » (artistes proposés, classements).
+// * = mis en avant dans « Tracklist » ; - = pas assez d'albums pour y jouer
 const RAW = `
 fr|5542343|Ninho|9181101|7601c5c0e2bd16cb585898316fd0dfec|*
 fr|390|Booba|6340318|38b687e97c6874e744d305ef2ca8d0d0|*
@@ -190,6 +190,6 @@ const ARTISTS = RAW.trim().split('\n').map((l) => {
 });
 const byId = new Map(ARTISTS.map((a) => [a.id, a]));
 const STYLES = { fr: 'Rap FR', us: 'Rap US', pop: 'Pop et hits' };
-// artistes proposés dans « Vrai fan », sans le nombre de fans (c'est la réponse de « Plus ou moins »)
+// artistes proposés dans « Tracklist »
 const showcase = () => Object.entries(STYLES).map(([style, label]) => ({ style, label, artists: ARTISTS.filter((a) => a.style === style && a.star).map(({ id, name, picture }) => ({ id, name, picture })) }));
 module.exports = { ARTISTS, byId, STYLES, showcase };

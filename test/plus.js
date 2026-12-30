@@ -10,14 +10,14 @@ const call = (s, ev, d) => new Promise((r) => s.emit(ev, d, r));
     if (r.error) throw new Error(r.error); code = r.code;
   }
   const h = cs[0].s;
-  if (PACK) { const r = await call(h, 'addTracks', { source: 'deezer', type: 'playlist', id: '1', name: 'Rap FR', preset: true, tracks: Array.from({ length: 60 }, (_, i) => ({ did: String(i + 1), title: 'Son ' + i, artist: 'A' + i, preview: 'https://cdn-preview.dzcdn.net/x.mp3', rank: 300000 + i * 11000 })) }); if (r.error) throw new Error(r.error); }
+  await call(h, 'settings', { plus: { what: PACK ? 'sons' : 'artistes', who: PACK ? 'fr' : 'tout' } }); if (cs[0].st.plusSet.what !== (PACK ? 'sons' : 'artistes')) fail('réglage');
   const st = await call(h, 'start', {}); if (st.error) throw new Error(st.error);
   const seen = new Set(), t0 = Date.now(), good = cs.map(() => 0); let n = 0, gaps = [], ups = 0;
   while (Date.now() - t0 < 60000) {
     await new Promise((r) => setTimeout(r, 4));
     const S = cs[0].st; if (S.phase === 'end') break;
     const u = S.plus; if (!u) continue;
-    if (u.status === 'show' && !seen.has('s' + u.id)) { seen.add('s' + u.id); const a = u.left.value, b = u.right.value; gaps.push(PACK ? Math.abs(a - b) / 1e4 : Math.max(a, b) / Math.min(a, b)); ups += u.up; if (u.left.id === u.right.id) fail('même artiste'); }
+    if (u.status === 'show' && !seen.has('s' + u.id)) { seen.add('s' + u.id); const a = u.left.value, b = u.right.value; gaps.push(Math.max(a, b) / Math.min(a, b)); const nx = seen.next; if (nx && nx !== u.right.id) fail('le suivant annoncé n’est pas venu'); seen.next = u.next.id; if (u.next.value != null) fail('chiffre du suivant envoyé'); ups += u.up; if (u.left.id === u.right.id) fail('même artiste'); }
     if (u.status !== 'turn' || seen.has(u.id)) continue;
     seen.add(u.id); n++;
     const { up } = await fetch(`http://localhost:${PORT}/api/test-secret/${code}`).then((r) => r.json());

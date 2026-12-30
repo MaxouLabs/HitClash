@@ -9,8 +9,8 @@
 - [Classement à l'aveugle](https://hitversus.com/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
 - [0,2 seconde](https://hitversus.com/trouve-le-son-en-1-seconde): blind test où le son ne passe d'abord que pendant 0,2 seconde ; on tape l'artiste (1 point), le titre (1 point) ou les deux (3 points), multipliés de ×6 à ×1 selon la durée écoutée (0,2, 1, 2, 4, 8 ou 15 secondes).
 - [Battle de Feat](https://hitversus.com/battle-de-feat): de 1 à 10 joueurs ; à tour de rôle, on cite un artiste qui a fait un feat avec le précédent ; chaque réponse est vérifiée et prouvée par un vrai morceau ; celui qui sèche est éliminé.
-- [Vrai fan](https://hitversus.com/trouve-les-albums): de 1 à 10 joueurs ; un artiste au choix, ses albums arrivent un par un avec une pochette floue et un extrait ; il faut trouver le nom de l'album, puis citer ses sons et ses feats ; le jeu donne le pourcentage connu.
-- [Plus ou moins](https://hitversus.com/plus-ou-moins-musique): de 1 à 10 joueurs ; dire si un artiste a plus ou moins de fans que le précédent, ou si un son est plus ou moins populaire (chiffres Deezer) ; une erreur arrête la série en solo, 3 vies à plusieurs.
+- [Tracklist](https://hitversus.com/trouve-les-albums): de 1 à 10 joueurs ; un artiste au choix, ses albums arrivent un par un avec une pochette floue et un extrait ; il faut trouver le nom de l'album, puis citer ses sons et ses feats ; le jeu donne le pourcentage connu.
+- [Plus ou moins](https://hitversus.com/plus-ou-moins-musique): de 1 à 10 joueurs ; dire si un artiste a plus ou moins d'auditeurs par mois que le précédent, ou si un son a été plus ou moins écouté (chiffres Spotify) ; une erreur arrête la série en solo, 3 vies à plusieurs.
 
 ## Blind tests par thème
 

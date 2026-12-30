@@ -1,10 +1,10 @@
-// Test de « Vrai fan » : N joueurs (serveur FAST=1 DEMO=1). Discographie inventée.
+// Test de « Tracklist » : N joueurs (serveur FAST=1 DEMO=1). Discographie inventée.
 const { io } = require('socket.io-client');
 const PORT = process.env.PORT || 3999, URL = 'http://localhost:' + PORT, N = parseInt(process.argv[2] || '3', 10);
 const call = (s, ev, d) => new Promise((r) => s.emit(ev, d, r));
 const ALB = ['Destin', 'M.I.L.S 2.0', 'M.I.L.S 3', 'Jefe'];
-const W = ['Rouge', 'Le Vent', 'Or', 'Or noir', 'Maman ne le sait pas', 'Binks to Binks 6', 'Exit Music (For A Film)', 'L\'odeur de l\'essence'];
-const albums = ALB.map((title, a) => ({ title, year: 2016 + a, cover: '/api/demo-cover/' + a, tracks: W.map((w, i) => ({ did: 'd' + a + i, title: a ? w + ' ' + 'abcd'[a] + 'zq' : w, rank: 1000 * (i + 1), preview: '/api/demo-tone/' + i, feats: i === 1 ? ['Niska', 'Jul'] : i === 4 ? ['Niska'] : [] })) }));
+const W = ['Father Stretch My Hands Pt. 1', 'Father Stretch My Hands Pt. 2', 'Siiiiilver Surffffer Intermission', 'Rouge', 'Le Vent', 'Or', 'Or noir', 'Maman ne le sait pas', 'Binks to Binks 6', 'Exit Music (For A Film)', 'L\'odeur de l\'essence'];
+const albums = ALB.map((title, a) => ({ title, year: 2016 + a, cover: '/api/demo-cover/' + a, tracks: W.map((w, i) => ({ did: 'd' + a + i, title: a ? 'abcd'[a] + 'zq ' + w : w, rank: 1000 * (i + 1), preview: '/api/demo-tone/' + i, feats: i === 4 ? ['Niska', 'Jul'] : i === 7 ? ['Niska'] : [] })), extras: ['Saint Pablo ' + 'wxyz'[a], 'Rouge vif'] }));
 (async () => {
   let errors = 0, code; const fail = (m) => { errors++; console.log('ERREUR :', m); }, cs = [];
   for (let i = 0; i < N; i++) {
@@ -15,7 +15,7 @@ const albums = ALB.map((title, a) => ({ title, year: 2016 + a, cover: '/api/demo
   }
   const h = cs[0].s;
   if (!(await call(h, 'start', { albums })).error) fail('lancé sans artiste');
-  await call(h, 'settings', { fan: { artist: { id: '5542343', name: 'Ninho', picture: '/api/demo-cover/3' }, albums: 3, time: 45 } });
+  await call(h, 'settings', { fan: { artist: { id: '5542343', name: 'Ninho', picture: '/api/demo-cover/3' }, albums: 3, pace: 'normal' } });
   if (!(await call(h, 'start', { albums: albums.slice(0, 1) })).error) fail('lancé avec un seul album');
   const st = await call(h, 'start', { albums }); if (st.error) throw new Error(st.error);
   const t0 = Date.now(), seen = new Set(); let expect = cs.map(() => 0);
@@ -40,9 +40,14 @@ const albums = ALB.map((title, a) => ({ title, year: 2016 + a, cover: '/api/demo
         if ((await g(c, f.id, 'or noir', true)).name !== 'Or noir') fail('or noir');
         if ((await g(c, f.id, 'or', true)).name !== 'Or') fail('or');
         if ((await g(c, f.id, 'binks to binks 5')).hit) fail('mauvais numéro de son');
-        if ((await g(c, f.id, 'exit music')).name !== W[6]) fail('sans parenthèses');
-        await call(c.s, 'vListen', { id: f.id, i: 0 }); const r = await g(c, f.id, 'rouge'); if (r.pts !== 1) fail('son écouté : ' + r.pts);
+        if ((await g(c, f.id, 'exit music')).name !== W[9]) fail('sans parenthèses');
+        await call(c.s, 'vListen', { id: f.id, i: 3 }); const r = await g(c, f.id, 'rouge'); if (r.pts !== 1) fail('son écouté : ' + r.pts);
         if (!(await g(c, f.id, 'rouge')).already) fail('déjà trouvé');
+        const hd = await g(c, f.id, 'father stretch my hands'); if (hd.rows.length !== 2) fail('les deux parties ' + JSON.stringify(hd));
+        const sv = await g(c, f.id, 'silver surfer intermission'); if (sv.hit !== 'song') fail('silver ' + JSON.stringify(sv));
+        const ex = await g(c, f.id, 'rouge vif', true); if (ex.hit !== 'extra' || ex.pts !== 1) fail('bonus ' + JSON.stringify(ex));
+        if ((await g(c, f.id, 'rouge vif')).hit) fail('bonus compté deux fois');
+        if ((await g(c, f.id, 'saint pablo w')).hit !== 'extra') fail('saint pablo');
       }
       const ni = await g(c, f.id, 'niska', true); if (ni.hit !== 'feat' || ni.pts !== 2) fail('feat ' + JSON.stringify(ni));
       await g(c, f.id, 'jul');

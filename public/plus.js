@@ -2,35 +2,73 @@
 // Écrans de « Plus ou moins » : le deuxième artiste (ou son) est-il plus ou moins écouté que le premier ?
 
 const PLUS_WHO = { tout: 'Tous', fr: 'Rap FR', us: 'Rap US', pop: 'Pop' };
-const plusNum = (kind, v) => (kind === 'sons' ? (v / 10000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : Math.round(v).toLocaleString('fr-FR'));
-const plusUnit = (kind) => (kind === 'sons' ? 'de popularité sur 100' : 'fans sur Deezer');
+const plusNum = (v) => Math.round(v).toLocaleString('fr-FR');
+const plusUnit = (kind) => (kind === 'sons' ? 'écoutes sur Spotify' : 'auditeurs par mois sur Spotify');
+const plusTheme = () => { const s = S.plusSet || {}; return (s.what === 'sons' ? 'Sons' : 'Artistes') + ({ fr: ' rap FR', us: ' rap US', pop: ' pop' }[s.who] || ''); };
 
 function plusPicker(host) {
-  const s = S.plusSet || { who: 'tout' };
-  if (S.preset) return `
-    <div class="panel-block preset-block">
-      ${S.preset.cover ? `<img src="${img(S.preset.cover)}" alt="" />` : ''}
-      <div><p class="dim">Plus ou moins, avec des sons</p><h2 class="big">${h(S.preset.name)}</h2><p class="dim">Lequel des deux sons est le plus populaire en ce moment ?</p></div>
-    </div>`;
+  const s = S.plusSet || { who: 'tout', what: 'artistes' };
+  const seg = (key, vals, n) => `<div class="seg rounds ${n}">${vals.map(([k, l, off]) => `<button class="${s[key] === k ? 'on' : ''}" data-plus="${key}" data-v="${k}" ${host && !off ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
   return `
-    <div class="panel-block"><h2 class="h2">Quels artistes ?</h2>
-      <div class="seg rounds">${Object.entries(PLUS_WHO).map(([k, l]) => `<button class="${s.who === k ? 'on' : ''}" data-plus="${k}" ${host ? '' : 'disabled'}>${l}</button>`).join('')}</div>
-      <p class="help">On compare leur nombre de fans sur Deezer. ${S.players.length > 1 ? 'Chacun a 3 vies, le dernier debout gagne.' : 'En solo, la première erreur arrête tout.'}</p></div>
+    <div class="panel-block"><h2 class="h2">On compare quoi ?</h2>${seg('what', [['artistes', 'Les artistes'], ['sons', 'Les sons', !s.songs]], 'n2')}
+      <p class="help">${s.what === 'sons' ? 'Le nombre total d’écoutes de chaque son sur Spotify.' : 'Leurs auditeurs par mois sur Spotify.'}${s.songs ? '' : ' Les sons arrivent dans quelques minutes.'}</p></div>
+    <div class="panel-block"><h2 class="h2">Style</h2>${seg('who', Object.entries(PLUS_WHO), '')}
+      <p class="help">${S.players.length > 1 ? 'Chacun a 3 vies, le dernier debout gagne.' : 'En solo, la première erreur arrête tout.'}</p></div>
     ${host ? '' : '<p class="help">C\'est le maître du jeu qui choisit.</p>'}`;
 }
-function bindPlusPicker() { $app.querySelectorAll('[data-plus]').forEach((b) => (b.onclick = () => call('settings', { plus: { who: b.dataset.plus } }))); }
+function bindPlusPicker() { $app.querySelectorAll('[data-plus]').forEach((b) => (b.onclick = () => call('settings', { plus: { [b.dataset.plus]: b.dataset.v } }))); }
 
-// l'extrait du son affiché, ou le titre le plus connu de l'artiste
-const PlusSound = {
-  tops: new Map(),
-  top(id) {
-    if (!this.tops.has(id)) this.tops.set(id, Deezer.jsonp(`https://api.deezer.com/artist/${id}/top?limit=1`).then((r) => (r.data && r.data[0] ? 'dz-' + r.data[0].id : null)).catch(() => null));
-    return this.tops.get(id);
+function plusHome() {
+  const row = (what) => `<div class="pl-whos">${Object.entries(PLUS_WHO).map(([k, l]) => `<button class="pill ghost" type="button" data-what="${what}" data-who="${k}">${l}</button>`).join('')}</div>`;
+  return `
+  <section class="presets mode-info">
+    <div class="steps">
+      <div><b>Plus ?</b><p>Tu vois les auditeurs par mois du premier artiste sur Spotify. Le deuxième en a plus, ou moins ?</p></div>
+      <div><b>Encore</b><p>Le chiffre tombe, un nouvel artiste arrive. Les écarts se resserrent au fil de la partie.</p></div>
+      <div><b>3 vies</b><p>De 2 à 10 joueurs, tout le monde répond en même temps et le dernier debout gagne. En solo, une erreur et c'est fini.</p></div>
+    </div>
+    <div class="pl-homes">
+      <div><h2 class="h2">Les artistes</h2><p class="dim">Qui a le plus d'auditeurs par mois ?</p>${row('artistes')}<div id="bdPlus1"></div></div>
+      <div><h2 class="h2">Les sons</h2><p class="dim">Lequel a été le plus écouté ?</p>${row('sons')}<div id="bdPlus2"></div></div>
+    </div>
+  </section>`;
+}
+function bindPlusHome(create) {
+  $app.querySelectorAll('[data-who]').forEach((b) => (b.onclick = async () => {
+    const { what, who } = b.dataset;
+    if (await create()) call('settings', { plus: { what, who } });
+  }));
+}
+
+// Photo, pochette et extrait : trouvés sur Deezer par le navigateur, préparés un tour à l'avance
+const PlusArt = {
+  got: new Map(),
+  get(x) {
+    const key = (x.song ? 's' : 'a') + x.id;
+    if (!this.got.has(key)) {
+      const p = (x.song ? this.song(x) : this.artist(x)).catch(() => ({ picture: x.picture, audio: null }));
+      this.got.set(key, p);
+      p.then((r) => { if (r.picture) { const im = new Image(); im.src = r.picture; } });
+      if (this.got.size > 120) this.got.delete(this.got.keys().next().value);
+    }
+    return this.got.get(key);
   },
-  async play(x, tag) {
-    const k = x.audio || (await this.top(x.id));
-    if (k && L.plusTag === tag && S && S.plus) Player.play(k, 16000, null, x.audio ? 8 : 6);
+  async artist(x) {
+    const [r, a] = await Promise.all([Deezer.jsonp(`https://api.deezer.com/artist/${x.id}/top?limit=1`), x.picture.includes('api.deezer.com') ? Deezer.jsonp('https://api.deezer.com/artist/' + x.id) : null]);
+    return { picture: (a && a.picture_big) || x.picture, audio: r.data && r.data[0] ? 'dz-' + r.data[0].id : null };
   },
+  async song(x) {
+    const n = (s) => Feat.norm(s).replace(/ /g, ''), clean = (s) => s.replace(/"/g, ' ');
+    const who = x.sub === 'JAY-Z' ? 'JAY Z' : x.sub;
+    for (const q of [`artist:"${clean(who)}" track:"${clean(x.name)}"`, `${who} ${x.name}`]) {
+      const l = ((await Deezer.jsonp('https://api.deezer.com/search?limit=15&q=' + encodeURIComponent(q))).data || []).filter((t) => t.preview && t.artist && n(t.artist.name) === n(x.sub));
+      const t = l.find((y) => n(y.title_short || y.title) === n(x.name)) || l.find((y) => n(y.title).startsWith(n(x.name).slice(0, 12)));
+      if (t) return { picture: (t.album && (t.album.cover_big || t.album.cover_medium)) || x.picture, audio: 'dz-' + t.id };
+    }
+    return { picture: x.picture, audio: null };
+  },
+  // met la bonne image dès qu'elle est connue
+  async show(x, img) { const r = await this.get(x); if (img && img.isConnected && r.picture && img.getAttribute('src') !== r.picture) img.src = r.picture; return r; },
 };
 
 const plusLives = (n, max) => (max > 1 ? `<span class="pl-lives" aria-label="${n} vies">${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>` : '');
@@ -43,9 +81,9 @@ function plusPlayers(u) {
 
 function plusSide(u, x, side) {
   return `<div class="pl-side ${side}" id="pl${side}">
-    <img src="${img(x.picture)}" alt="" onerror="this.src='${PH}'" />
+    ${x.song ? '<img alt="" />' : `<img src="${img(x.picture)}" alt="" onerror="this.src='${PH}'" />`}
     <div class="pl-txt"><h2 class="${(x.name || '').length > 15 ? 'long' : ''}">${h(x.name)}</h2>${x.sub ? `<p class="pl-sub ellipsis">${h(x.sub)}</p>` : ''}
-      ${side === 'left' ? `<p class="pl-num"><b>${plusNum(u.kind, x.value)}</b><span>${plusUnit(u.kind)}</span></p>` : '<div id="plAsk"></div>'}
+      ${side === 'left' ? `<p class="pl-num"><b>${plusNum(x.value)}</b><span>${plusUnit(u.kind)}</span></p>` : '<div id="plAsk"></div>'}
     </div></div>`;
 }
 
@@ -76,9 +114,14 @@ function renderPlus() {
       Fx.anim(a, [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.3,.9,.3,1)' });
     }
     Fx.anim(document.getElementById('plright'), [{ transform: tall ? 'translateY(60%)' : 'translateX(60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.3,.9,.3,1)' });
-    Backdrop.set(u.right.picture);
     L.plusTag = u.id;
-    PlusSound.play(u.right, u.id);
+    PlusArt.show(u.left, document.querySelector('#plleft > img'));
+    PlusArt.show(u.right, document.querySelector('#plright > img')).then((r) => {
+      if (L.plusTag !== u.id || !S || !S.plus) return;
+      Backdrop.set(r.picture);
+      if (r.audio) Player.play(r.audio, 16000, null, 7);
+    });
+    if (u.next) PlusArt.get(u.next);
   }
   if (fresh) {
     if (u.status === 'turn') { document.getElementById('plBar').innerHTML = timeBar(u.endsMs, u.totalMs); Fx.countdown(u.endsMs); }
@@ -93,14 +136,14 @@ function renderPlus() {
 }
 
 function plusAsk(u, fresh) {
-  const ask = document.getElementById('plAsk'), what = u.kind === 'sons' ? '' : ' de fans';
+  const ask = document.getElementById('plAsk'), what = u.kind === 'sons' ? ' d’écoutes' : ' d’auditeurs';
   if (u.status === 'turn') {
     const lock = u.me.pick != null || !u.me.playing;
     const key = u.id + lock + u.me.pick;
     if (ask.dataset.key === key) return;
     ask.dataset.key = key;
     ask.innerHTML = !u.me.playing ? '<p class="dim">Tu es éliminé, regarde la suite.</p>' : `
-      <p class="pl-q">${u.kind === 'sons' ? 'plus ou moins populaire que' : 'plus ou moins de fans que'} <b>${h(u.left.name)}</b> ?</p>
+      <p class="pl-q">${u.kind === 'sons' ? 'plus ou moins écouté que' : 'plus ou moins d’auditeurs que'} <b>${h(u.left.name)}</b> ?</p>
       <div class="pl-btns"><button class="pill ${u.me.pick === true ? 'sel' : ''}" data-up="1" ${lock ? 'disabled' : ''} aria-label="Plus${what}"><i>▲</i>Plus</button><button class="pill ${u.me.pick === false ? 'sel' : ''}" data-up="0" ${lock ? 'disabled' : ''} aria-label="Moins${what}"><i>▼</i>Moins</button></div>
       ${lock && u.players.length > 1 ? '<p class="dim small">On attend les autres…</p>' : ''}`;
     ask.querySelectorAll('[data-up]').forEach((b) => (b.onclick = async () => {
@@ -119,7 +162,7 @@ function plusAsk(u, fresh) {
   const val = document.getElementById('plVal'), end = u.right.value, t0 = performance.now(), ms = Fx.calm ? 1 : 900, tag = L.plusView;
   const say = () => {
     if (L.plusView !== tag || !val.isConnected) return;
-    val.textContent = plusNum(u.kind, end);
+    val.textContent = plusNum(end);
     val.parentNode.classList.add('end');
     const v = document.getElementById('plVerdict');
     v.className = 'pl-verdict ' + (played ? (ok ? 'ok' : 'ko') : '');
@@ -128,7 +171,7 @@ function plusAsk(u, fresh) {
     if (!played) return;
     if (ok) { Sfx.ok(); Fx.burst(val, ['#7dffb2', '#fff'], 22, 1.3); } else { Sfx.ko(); Fx.flash('ko'); Fx.shake(document.getElementById('plright')); }
   };
-  const step = (t) => { const k = Math.min(1, (t - t0) / ms); if (L.plusView !== tag || !val.isConnected) return; val.textContent = plusNum(u.kind, end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); else say(); };
+  const step = (t) => { const k = Math.min(1, (t - t0) / ms); if (L.plusView !== tag || !val.isConnected) return; val.textContent = plusNum(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); else say(); };
   requestAnimationFrame(step);
 }
 
@@ -139,22 +182,26 @@ function renderPlusEnd() {
   L.plusView = null; L.plusTag = null;
   if (L.endFor !== S.code + 'plus') { L.endFor = S.code + 'plus'; Fx.countdown(null); Player.stop(); if (multi || mine.score >= 5) { confetti(); Sfx.win(); } }
   Backdrop.set(E.last ? E.last.right.picture : null);
-  const theme = S.preset ? S.preset.name : { tout: 'Tous les artistes', fr: 'Artistes rap FR', us: 'Artistes rap US', pop: 'Artistes pop' }[(S.plusSet || {}).who] || '';
+  const theme = plusTheme();
   $app.innerHTML = `
   <section class="mode-end">
     <p class="kicker">Plus ou moins, ${h(theme)}</p>
     <h1 class="mega">${multi ? h(w.name) : `<span id="endCount">${mine.score}</span> sans faute`}</h1>
-    <p class="lede">${multi ? 'est le dernier debout.' : E.last ? `${h(E.last.right.name)} : ${plusNum(E.kind, E.last.right.value)}. ${h(E.last.left.name)} : ${plusNum(E.kind, E.last.left.value)}.` : ''}</p>
+    <p class="lede">${multi ? 'est le dernier debout.' : E.last ? `${h(E.last.right.name)} : ${plusNum(E.last.right.value)}. ${h(E.last.left.name)} : ${plusNum(E.last.left.value)}.` : ''}</p>
     ${multi ? `<ol class="end-scores">${scores.map((s, i) => `<li><span class="rk">${i + 1}</span>${dot(playerById(s.id) || s)}<b>${s.score} bonne${s.score > 1 ? 's' : ''}</b></li>`).join('')}</ol>` : ''}
     ${boardEnd()}
     <h2 class="h2" style="margin-top:36px">Les réponses</h2>
-    <ol class="ft-list">${[...E.log].reverse().map((x) => `<li><img src="${img(x.right.picture)}" alt="" /><div class="ellipsis"><b>${h(x.right.name)}</b><span class="dim">${plusNum(E.kind, x.right.value)}, ${x.up ? 'plus' : 'moins'} que ${h(x.left.name)} (${plusNum(E.kind, x.left.value)})</span></div><em class="${x.ok.includes(S.you) ? 'ok' : 'ko'}">${x.ok.includes(S.you) ? 'bon' : 'raté'}</em></li>`).join('')}</ol>
+    <p class="help">${E.kind === 'sons' ? 'Écoutes totales' : 'Auditeurs par mois'} sur Spotify${(S.plusSet || {}).date ? `, relevé du ${new Date(S.plusSet.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}. Source : kworb.net.</p>
+    <ol class="ft-list">${[...E.log].reverse().map((x) => `<li data-art="${h(x.right.id)}"><img src="${img(x.right.picture)}" alt="" /><div class="ellipsis"><b>${h(x.right.name)}</b><span class="dim">${plusNum(x.right.value)}, ${x.up ? 'plus' : 'moins'} que ${h(x.left.name)} (${plusNum(x.left.value)})</span></div><em class="${x.ok.includes(S.you) ? 'ok' : 'ko'}">${x.ok.includes(S.you) ? 'bon' : 'raté'}</em></li>`).join('')}</ol>
     ${endButtons()}
   </section>`;
   if (!multi) Fx.count(document.getElementById('endCount'), 0, mine.score, 700);
+  // les vraies pochettes, pour la liste et l'image à partager
+  const arts = new Map();
+  Promise.all(E.log.map((x) => PlusArt.get(x.right).then((r) => { arts.set(x.right.id, r.picture); const im = $app.querySelector(`[data-art="${CSS.escape(x.right.id)}"] img`); if (im && x.right.song && r.picture) im.src = r.picture; })));
   bindModeEnd(() => shareCard({
-    kicker: 'Plus ou moins · ' + theme, big: `${mine.score} sans faute`, sub: E.kind === 'sons' ? 'Quel son est le plus populaire ?' : 'Quel artiste a le plus de fans ?',
-    rows: E.log.slice(-10).map((x) => ({ cover: x.right.picture, title: x.right.name, artist: `${plusNum(E.kind, x.right.value)} ${E.kind === 'sons' ? 'sur 100' : 'fans'}`, tag: x.ok.includes(S.you) ? 'bon' : 'raté', good: x.ok.includes(S.you) })),
+    kicker: 'Plus ou moins · ' + theme, big: `${mine.score} sans faute`, sub: E.kind === 'sons' ? 'Quel son est le plus écouté ?' : 'Qui a le plus d’auditeurs par mois ?',
+    rows: E.log.slice(-10).map((x) => ({ cover: arts.get(x.right.id) || x.right.picture, title: x.right.name, artist: `${plusNum(x.right.value)} ${E.kind === 'sons' ? 'écoutes' : 'par mois'}`, tag: x.ok.includes(S.you) ? 'bon' : 'raté', good: x.ok.includes(S.you) })),
     foot: 'Tu vas plus loin ?', text: `${mine.score} bonnes réponses d'affilée à Plus ou moins sur HitVersus. Tu vas plus loin ?`, path: '/?jeu=plus',
   }));
 }

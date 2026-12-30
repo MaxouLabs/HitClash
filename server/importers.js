@@ -228,7 +228,7 @@ function cleanClientTracks(tracks) {
   const clean = [];
   for (const t of (Array.isArray(tracks) ? tracks : []).slice(0, 2000)) {
     if (!t || !/^\d{1,20}$/.test(String(t.did))) continue;
-    const tr = { source: 'deezer', did: String(t.did), title: str(t.title, 200), artist: str(t.artist, 200), preview: okUrl(t.preview), cover: okUrl(t.cover), rank: Math.max(0, Math.min(1e6, Number(t.rank) || 0)) };
+    const tr = { source: 'deezer', did: String(t.did), title: str(t.title, 200), artist: str(t.artist, 200), preview: okUrl(t.preview), cover: okUrl(t.cover) };
     if (!tr.title || !tr.preview) continue;
     tr.dkey = dedupeKey(tr);
     clean.push(tr);

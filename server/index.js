@@ -135,7 +135,7 @@ app.get('/api/classement', (req, res) => {
   res.set('Cache-Control', 'public, max-age=20');
   res.json(board.top(b));
 });
-// Artistes proposés dans « Vrai fan »
+// Artistes proposés dans « Tracklist »
 const { showcase } = require('./artists');
 app.get('/api/artistes', (req, res) => res.set('Cache-Control', 'public, max-age=3600').json(showcase()));
 // Tests automatiques uniquement (mode démo) : titre du son en cours de « 1 seconde »
@@ -337,7 +337,7 @@ io.on('connection', (socket) => {
     // « C'est le son de qui ? » : les intrus (sons de personne) sont choisis par le navigateur du maître du jeu
     const p = r.mode === 'qui' ? r.start(socket.data.pid, { decoys: cleanClientTracks((data || {}).decoys).slice(0, 300) })
       : r.mode === 'feat' ? r.start(socket.data.pid, { starters: (data || {}).starters })
-      : r.mode === 'fan' ? r.start(socket.data.pid, { albums: (data || {}).albums })
+      : r.mode === 'fan' ? r.start(socket.data.pid, { albums: (data || {}).albums, suite: !!(data || {}).suite })
       : r.start(socket.data.pid);
     // les erreurs de vérification (avant la préparation) arrivent tout de suite : on les renvoie au joueur
     const early = await Promise.race([p.then(() => null, (e) => e), new Promise((res) => setTimeout(() => res(null), 40))]);
@@ -426,7 +426,7 @@ io.on('connection', (socket) => {
     socket.to(r.code).emit('fTyping', { pid: socket.data.pid, text: String((d || {}).text || '').slice(0, 40) });
   });
 
-  // Vrai fan : ce que je tape, un son que j'écoute, j'ai fini, album suivant
+  // Tracklist : ce que je tape, un son que j'écoute, j'ai fini, album suivant
   const fanRoom = () => {
     const r = room();
     if (!r || r.mode !== 'fan') throw new Error('Partie introuvable');
@@ -465,7 +465,7 @@ io.on('connection', (socket) => {
     nr.hostId = r.hostId;
     nr.preset = r.preset;
     // « C'est le son de qui ? » se joue avec les playlists de chacun : on retire le pack tout prêt
-    if ((nr.mode === 'qui' || nr.mode === 'feat' || nr.mode === 'fan') && nr.preset) {
+    if ((nr.mode === 'qui' || nr.mode === 'feat' || nr.mode === 'fan' || nr.mode === 'plus') && nr.preset) {
       const host = nr.players.get(nr.hostId);
       host.links = [];
       nr.rebuildTracks(host);
@@ -502,7 +502,7 @@ io.on('connection', (socket) => {
     r.removePlayer(socket.data.pid);
     sockets.delete(socket.data.pid);
     socket.data.code = null;
-    if (!r.players.size) { clearTimeout(r.ftimer); stats.roomGone(r); rooms.delete(r.code); }
+    if (!r.players.size) { clearTimeout(r.ftimer); clearTimeout(r.ltimer); stats.roomGone(r); rooms.delete(r.code); }
     else { r.onPlayersChanged(); broadcast(r); }
   }));
 
@@ -523,7 +523,7 @@ setInterval(() => {
     const anyone = [...r.players.values()].some((p) => p.connected);
     if ((!anyone && now - r.lastActivity > 15 * 60 * 1000) || now - r.lastActivity > 6 * 3600 * 1000) {
       clearTimeout(r.timer);
-      clearTimeout(r.ftimer);
+      clearTimeout(r.ftimer); clearTimeout(r.ltimer);
       stats.roomGone(r);
       rooms.delete(code);
     }

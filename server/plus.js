@@ -1,13 +1,13 @@
 'use strict';
 // =====================================================================
 // Plus ou moins
-// Deux artistes (ou deux sons) : le deuxième est-il plus ou moins écouté que le premier ?
+// Deux artistes (ou deux sons) : le deuxième est-il plus ou moins écouté que le premier sur Spotify ?
 // Le deuxième devient le premier, et ainsi de suite. Seul, la première erreur arrête tout. À plusieurs, 3 vies.
 // =====================================================================
 const crypto = require('crypto');
 const { Room, shuffle, F } = require('./game');
 const board = require('./board');
-const { ARTISTS } = require('./artists');
+const ecoutes = require('./ecoutes');
 
 const TURN_MS = 12000 * F;
 const SHOW_MS = 3400 * F; // le chiffre défile, puis on voit qui a eu bon
@@ -19,34 +19,34 @@ class PlusRoom extends Room {
   constructor(code, opts, emit) {
     super(code, opts, emit);
     this.mode = 'plus';
-    this.settings = { who: 'tout' };
+    this.settings = { who: 'tout', what: 'artistes' };
   }
 
   get maxPlayers() { return 10; }
 
-  set(o) { if (WHO.includes(o.who)) this.settings.who = o.who; }
+  set(o) {
+    if (WHO.includes(o.who)) this.settings.who = o.who;
+    if (o.what === 'artistes' || (o.what === 'sons' && ecoutes.songsReady())) this.settings.what = o.what;
+  }
 
   reset() {
     super.reset();
     this.u = null;
     this.uPool = [];
+    this.uNext = null;
     this.uUsed = new Set();
     this.uLives = {};
     this.uLog = [];
     this.uWinner = null;
   }
 
-  items() {
-    if (!this.preset) return ARTISTS.filter((a) => this.settings.who === 'tout' || a.style === this.settings.who).map((a) => ({ id: a.id, name: a.name, sub: '', picture: a.picture, value: a.fans }));
-    const host = this.players.get(this.hostId);
-    return (host ? host.tracks : []).filter((t) => t.rank > 0).map((t) => ({ id: t.did, name: t.title, sub: t.artist, picture: t.cover, value: t.rank, audio: 'dz-' + t.did }));
-  }
+  items() { return this.settings.what === 'sons' ? ecoutes.songs(this.settings.who) : ecoutes.artists(this.settings.who); }
 
   async start(byId) {
     if (byId !== this.hostId) throw new Error('Seul le maître du jeu peut lancer la partie');
     if (this.phase !== 'lobby') return;
     const pool = shuffle(this.items());
-    if (pool.length < 10) throw new Error('Pas assez de sons dans ce pack pour ce jeu');
+    if (pool.length < 10) throw new Error('Pas encore assez de sons, essaie avec les artistes');
     this.reset();
     this.uPool = pool;
     this.uOrder = this.activePlayers().map((p) => p.id);
@@ -66,27 +66,28 @@ class PlusRoom extends Room {
   alive() { return this.uOrder.filter((id) => this.uLives[id] > 0 && this.players.has(id)); }
 
   // l'écart demandé rétrécit : facile au début, serré ensuite. Jamais assez serré pour se jouer à rien.
-  rival(left) {
-    const n = this.uRound;
-    const need = this.preset ? (n < 4 ? 200000 : n < 9 ? 110000 : 45000) : n < 4 ? 2 : n < 9 ? 1.45 : 1.15;
-    const gap = (x) => (this.preset ? Math.abs(x.value - left.value) : Math.max(x.value, left.value) / Math.min(x.value, left.value));
-    let free = this.uPool.filter((x) => !this.uUsed.has(x.id));
+  rival(left, n) {
+    const need = n < 4 ? 2 : n < 9 ? 1.45 : 1.15;
+    const gap = (x) => Math.max(x.value, left.value) / Math.min(x.value, left.value);
+    let free = this.uPool.filter((x) => !this.uUsed.has(x.id) && x.id !== left.id);
     if (free.length < 4) { this.uUsed = new Set([left.id]); free = this.uPool.filter((x) => x.id !== left.id); }
-    const ok = free.filter((x) => gap(x) >= need && !(x.name === left.name && x.sub === left.sub));
+    const ok = free.filter((x) => gap(x) >= need);
     if (!ok.length) return [...free].sort((a, b) => gap(b) - gap(a))[0];
     // autant de « plus » que de « moins » quand c'est possible
     const up = ok.filter((x) => x.value > left.value), down = ok.filter((x) => x.value < left.value);
     const side = !up.length ? down : !down.length ? up : Math.random() < 0.5 ? up : down;
-    // plus tard dans la partie, on prend parmi les plus proches
-    const l = n < 4 ? side : [...side].sort((a, b) => gap(a) - gap(b)).slice(0, Math.max(6, Math.ceil(side.length / 2)));
+    // plus on avance, plus on prend parmi les proches
+    const l = [...side].sort((a, b) => gap(a) - gap(b)).slice(0, Math.max(6, Math.ceil(side.length * (n < 4 ? 0.7 : n < 9 ? 0.4 : 0.2))));
     return l[Math.floor(Math.random() * l.length)];
   }
 
   turn(left) {
     clearTimeout(this.timer);
-    const right = this.rival(left);
+    const right = this.uNext || this.rival(left, this.uRound);
     this.uUsed.add(right.id);
     this.uRound++;
+    // le suivant est déjà choisi : le navigateur prépare sa photo et son extrait
+    this.uNext = this.rival(right, this.uRound);
     this.u = { id: crypto.randomBytes(5).toString('hex'), status: 'turn', left, right, picks: {}, ends: Date.now() + TURN_MS, total: TURN_MS, in: this.alive() };
     this.emit(this);
     this.timer = setTimeout(() => this.show(), TURN_MS);
@@ -161,18 +162,18 @@ class PlusRoom extends Room {
 
   stateFor(pid) {
     const st = super.stateFor(pid);
-    st.plusSet = { ...this.settings, usable: this.phase === 'lobby' && this.preset ? this.items().length : undefined };
+    st.plusSet = { ...this.settings, songs: ecoutes.songsReady(), date: ecoutes.date() };
     const bd = board.boardOf(this), bp = this.players.get(pid);
     if (bd && bp) {
       st.board = board.view(bd, bp, this.phase === 'playing' ? bp.score : undefined);
       if (this.phase === 'end') { st.board.game = bp.score; st.board.before = (this.bBefore || {})[pid] || 0; }
     }
-    const u = this.u, card = (x, v) => ({ id: x.id, name: x.name, sub: x.sub, picture: x.picture, audio: x.audio || null, value: v ? x.value : null });
+    const u = this.u, card = (x, v) => ({ id: x.id, name: x.name, sub: x.sub, picture: x.picture, song: !!x.song, value: v ? x.value : null });
     if (this.phase === 'playing' && u) {
       const show = u.status === 'show';
       st.plus = {
-        id: u.id, n: this.uRound, status: u.status, kind: this.preset ? 'sons' : 'artistes',
-        left: card(u.left, true), right: card(u.right, show),
+        id: u.id, n: this.uRound, status: u.status, kind: this.settings.what,
+        left: card(u.left, true), right: card(u.right, show), next: this.uNext ? card(this.uNext, false) : null,
         endsMs: Math.max(0, u.ends - Date.now()), totalMs: u.total, max: this.uSolo ? 1 : LIVES,
         me: { pick: u.picks[pid] == null ? null : u.picks[pid], lives: this.uLives[pid] || 0, playing: u.in.includes(pid) },
         players: this.uOrder.filter((id) => this.players.has(id)).map((id) => ({ id, lives: Math.max(0, this.uLives[id]), in: u.in.includes(id), done: u.picks[id] != null, pick: show ? u.picks[id] ?? null : null, ok: show ? u.ok.includes(id) : null })),
@@ -184,7 +185,7 @@ class PlusRoom extends Room {
       st.scores = this.scoreList();
       const last = this.uLog[this.uLog.length - 1];
       st.plusEnd = {
-        kind: this.preset ? 'sons' : 'artistes', winner: this.uWinner, rounds: this.uLog.length,
+        kind: this.settings.what, winner: this.uWinner, rounds: this.uLog.length,
         last: last ? { left: card(last.left, true), right: card(last.right, true), up: last.up } : null,
         log: this.uLog.slice(-60).map((x) => ({ left: card(x.left, true), right: card(x.right, true), up: x.up, ok: x.ok })),
       };

@@ -1,5 +1,5 @@
 'use strict';
-// Discographie d'un artiste, lue sur Deezer par le navigateur du maître du jeu (jeu « Vrai fan »).
+// Discographie d'un artiste, lue sur Deezer par le navigateur du maître du jeu (jeu « Tracklist »).
 // On garde les vrais albums studio : une seule édition par album, sans live, best of ni remix.
 const Disco = {
   // 45 requêtes par tranche de 5 s au plus (Deezer en accepte 50)
@@ -39,9 +39,10 @@ const Disco = {
     });
     return l.map((g) => {
       const plain = (a) => (this.norm(a.title).replace(/ /g, '') === g.key ? 0 : 1);
-      const sorted = [...g.all].sort((a, b) => plain(a) - plain(b) || String(a.release_date).localeCompare(b.release_date) || (b.fans || 0) - (a.fans || 0));
+      // l'édition de référence : celle au titre simple que les gens écoutent vraiment (« The Life Of Pablo » a deux versions)
+      const sorted = [...g.all].sort((a, b) => plain(a) - plain(b) || (b.fans || 0) - (a.fans || 0));
       const a = sorted[0];
-      return { id: a.id, title: g.title, cover: a.cover_big || a.cover_medium, fans: Math.max(...g.all.map((x) => x.fans || 0)), year: Math.min(...g.all.map((x) => parseInt(x.release_date, 10) || 9999)) };
+      return { id: a.id, others: sorted.slice(1, 4).map((x) => x.id), title: g.title, cover: a.cover_big || a.cover_medium, fans: Math.max(...g.all.map((x) => x.fans || 0)), year: Math.min(...g.all.map((x) => parseInt(x.release_date, 10) || 9999)) };
     }).sort((a, b) => b.fans - a.fans);
   },
   // année de l'enregistrement, lue dans le code ISRC : Deezer donne parfois la date d'une ressortie
@@ -90,17 +91,37 @@ const Disco = {
     await c.busy;
     return c.albums.slice(0, n);
   },
+  // sons d'une édition, tels qu'ils sont sur l'album
+  async tracksOf(id, me) {
+    const r = await this.get(`album/${id}/tracks?limit=100`), out = [], seen = new Set();
+    const plainKey = (t) => this.norm(t.replace(/\s*[([][^)\]]*[)\]]/g, ' ')).replace(/ /g, '');
+    let before = '';
+    for (const t of r.data || []) {
+      let title = this.cleanTitle(t.title_short || t.title);
+      // « Pt. 2 » tout seul est la suite du morceau d'avant
+      if (/^(pt|part|partie)\.?\s*\d+$/i.test(title) && before) title = before.replace(/\s*[-,]?\s*(pt|part|partie)\.?\s*\d+$/i, '') + ' ' + title;
+      else before = title;
+      const k = this.norm(title).replace(/ /g, '');
+      // un remix ou un interlude du même titre ne fait pas une ligne de plus
+      if (!k || seen.has(k) || (this.junkTrack.test(t.title) && seen.has(plainKey(title)))) continue;
+      seen.add(k);
+      const named = (this.feat.exec(t.title) || [])[1];
+      out.push({ did: String(t.id), title, rank: t.rank || 0, preview: t.preview || null, isrc: t.isrc, junk: this.junkTrack.test(t.title), named: named ? named.split(/,|&| et | and /i).map((x) => x.trim()) : [] });
+    }
+    // l'interlude placé avant le vrai morceau (« All Of The Lights »)
+    return out.filter((t) => !(t.junk && out.some((o) => o !== t && !o.junk && plainKey(o.title) === plainKey(t.title))));
+  },
   async album(c, g) {
-    const r = await this.get(`album/${g.id}/tracks?limit=60`);
-    const me = this.norm(c.artist.name), seen = new Set();
-    let tracks = (r.data || []).filter((t) => t.preview && !this.junkTrack.test(t.title)).map((t) => {
-      const title = this.cleanTitle(t.title_short || t.title), named = (this.feat.exec(t.title) || [])[1];
-      return { did: String(t.id), title, rank: t.rank || 0, preview: t.preview, isrc: t.isrc, named: named ? named.split(/,|&| et | and /i).map((x) => x.trim()) : [] };
-    }).filter((t) => { const k = this.norm(t.title).replace(/ /g, ''); return k && !/^(intro|outro)$/.test(k) && !seen.has(k) && seen.add(k); });
-    if (tracks.length < 6) return null;
+    const me = this.norm(c.artist.name);
+    let [tracks, ...others] = await Promise.all([this.tracksOf(g.id, me), ...g.others.map((id) => this.tracksOf(id, me).catch(() => []))]);
+    if (tracks.length < 5) return null;
     const year = this.year(g.year, this.isrcYear(tracks));
-    // 18 sons au plus : on garde les plus connus, dans l'ordre de l'album
-    if (tracks.length > 18) { const keep = new Set([...tracks].sort((a, b) => b.rank - a.rank).slice(0, 18)); tracks = tracks.filter((t) => keep.has(t)); }
+    // les sons des autres éditions (réédition, deluxe…) ne sont pas demandés, mais ils comptent en bonus
+    const has = new Set(tracks.map((t) => this.norm(t.title))), extras = [];
+    const extra = (t) => { const k = this.norm(t.title); if (!has.has(k)) { has.add(k); extras.push(t.title); } };
+    // au-delà de 30 sons, on demande les plus connus ; les autres restent acceptés
+    if (tracks.length > 30) { const keep = new Set([...tracks].sort((a, b) => b.rank - a.rank).slice(0, 30)); tracks.filter((t) => !keep.has(t)).forEach((t) => extras.push(t.title)); tracks = tracks.filter((t) => keep.has(t)); }
+    others.flat().forEach(extra);
     await Promise.all(tracks.map(async (t) => {
       let names = this.know.get(t.did);
       if (!names) { try { names = ((await this.get('track/' + t.did)).contributors || []).map((x) => x.name); this.know.set(t.did, names); } catch { names = []; } }
@@ -110,7 +131,7 @@ const Disco = {
     // un nom présent sur presque tous les sons, c'est un album en duo, pas un feat
     const n = {};
     for (const t of tracks) for (const f of t.feats) n[this.norm(f)] = (n[this.norm(f)] || 0) + 1;
-    for (const t of tracks) t.feats = t.feats.filter((f) => n[this.norm(f)] <= tracks.length * 0.6).slice(0, 3);
-    return { id: String(g.id), title: g.title, cover: g.cover, year, tracks: tracks.map(({ did, title, rank, preview, feats }) => ({ did, title, rank, preview, feats })) };
+    for (const t of tracks) t.feats = t.feats.filter((f) => n[this.norm(f)] <= tracks.length * 0.6).slice(0, 4);
+    return { id: String(g.id), title: g.title, cover: g.cover, year, extras: extras.slice(0, 60), tracks: tracks.map(({ did, title, rank, preview, feats }) => ({ did, title, rank, preview, feats })) };
   },
 };

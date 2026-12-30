@@ -190,17 +190,17 @@ const PAGES = [
   },
   {
     slug: 'trouve-les-albums',
-    nav: 'Vrai fan',
-    title: "Vrai fan : trouve les albums d'un artiste, ses sons et ses feats · HitVersus",
+    nav: 'Tracklist',
+    title: "Tracklist : trouve les albums d'un artiste, ses sons et ses feats · HitVersus",
     desc: "Un artiste, ses pochettes floues : retrouve le nom des albums, puis cite les sons et les feats de chacun. Jeu gratuit, de 1 à 10 joueurs.",
-    h1: 'Vrai fan ? Trouve ses albums',
+    h1: 'Tracklist : trouve ses albums et tous leurs sons',
     lede: "Tu dis que tu connais un artiste par cœur ? Ses albums arrivent un par un, pochette floue et extrait à l'appui. Trouve le nom, puis tous les sons qu'il y a dedans, et les invités.",
-    cta: { label: 'Jouer à « Vrai fan »', href: '/?jeu=fan' },
+    cta: { label: 'Jouer à « Tracklist »', href: '/?jeu=fan' },
     faq: [
       ['Avec quels artistes peut-on jouer ?', "N'importe lequel, du moment qu'il a sorti au moins deux albums. Tu tapes son nom et sa discographie se charge toute seule depuis Deezer. Le jeu propose aussi un artiste du jour."],
       ['Comment marchent les points ?', "Le nom de l'album vaut de 5 à 1 point selon ta vitesse. Chaque son vaut 1, 2 ou 3 points : les moins connus rapportent le plus. Chaque feat vaut 1 point, et un album complet donne 5 points de plus."],
-      ['Et si je ne trouve pas ?', "Tu peux écouter un extrait de n'importe quel son de l'album. Il ne vaut alors plus qu'1 point. À la fin du temps, tout ce qui manquait s'affiche."],
-      ["Faut-il écrire les titres parfaitement ?", "Non. Les accents, la ponctuation et les petites fautes passent. Seuls les numéros doivent être justes : le volume 2 n'est pas le volume 3."],
+      ['Et si je ne trouve pas ?', "Tu vois dès le départ la longueur de chaque mot. Un peu après la moitié du temps, les premières lettres apparaissent. Tu peux aussi écouter 8 secondes d'un son en touchant son numéro. Avec un indice, un son ne vaut plus qu'1 point. À la fin, tout ce qui manquait s'affiche."],
+      ["Faut-il écrire les titres parfaitement ?", "Non. Les accents, la ponctuation et les petites fautes passent. Un bon morceau d'un titre à rallonge suffit. Les sons des rééditions sont acceptés aussi."],
       ['On peut jouer à plusieurs ?', "Oui, jusqu'à 10. Tout le monde cherche en même temps, chacun avec sa liste, et on voit qui a trouvé quelles lignes sans voir les titres."],
     ],
     body: `
@@ -208,7 +208,7 @@ const PAGES = [
 <ol class="steps">
   <li><b>Choisis un artiste.</b> 3, 5 ou 8 de ses albums les plus connus sont tirés de sa discographie, sans les live ni les best of.</li>
   <li><b>Trouve l'album.</b> La pochette est floue et devient plus nette, un extrait passe. Tu as 25 secondes.</li>
-  <li><b>Cite les sons.</b> L'album s'ouvre avec toutes ses lignes vides. Tape les titres, ils se rangent tout seuls à leur place.</li>
+  <li><b>Cite les sons.</b> L'album s'ouvre avec toutes ses lignes vides, en silence. Tape les titres, ils se rangent tout seuls à leur place. Plus l'album est long, plus tu as de temps.</li>
   <li><b>Trouve les feats.</b> Une marque jaune indique qu'il y a un invité sur le son.</li>
 </ol>
 
@@ -217,28 +217,29 @@ const PAGES = [
   <tr><th>Trouvé</th><th>Points</th></tr>
   <tr><td>Le nom de l'album</td><td>de 5 à 1 point selon la vitesse</td></tr>
   <tr><td>Un son</td><td>1, 2 ou 3 points selon sa popularité</td></tr>
-  <tr><td>Un son après l'avoir écouté</td><td>1 point</td></tr>
+  <tr><td>Un son après un indice (lettres ou écoute)</td><td>1 point</td></tr>
+  <tr><td>Un son d'une réédition</td><td>1 point en bonus</td></tr>
   <tr><td>Un feat</td><td>1 point</td></tr>
   <tr><td>Tous les sons d'un album</td><td>5 points de plus</td></tr>
 </table>
 
 <h2>À la fin</h2>
-<p>Le jeu calcule le pourcentage que tu connais, de « Touriste » à « Vrai fan », et prépare une image à partager. En solo, chaque artiste connu a son propre classement.</p>
+<p>Le jeu calcule le pourcentage que tu connais, de « Touriste » à « Par cœur », et prépare une image à partager. En solo, chaque artiste connu a son propre classement.</p>
 
 <h2>Commencer avec un artiste</h2>
-<ul class="list links">${['Ninho', 'Booba', 'Jul', 'Damso', 'Orelsan', 'PNL', 'Aya Nakamura', 'Stromae', 'Eminem', 'Drake', 'Rihanna', 'Taylor Swift'].map((n) => `<li><a href="/?jeu=fan&amp;artiste=${encodeURIComponent(n)}">Vrai fan de ${n} ?</a></li>`).join('')}</ul>`,
+<ul class="list links">${['Ninho', 'Booba', 'Jul', 'Damso', 'Orelsan', 'PNL', 'Aya Nakamura', 'Stromae', 'Eminem', 'Drake', 'Rihanna', 'Taylor Swift'].map((n) => `<li><a href="/?jeu=fan&amp;artiste=${encodeURIComponent(n)}">La tracklist de ${n}</a></li>`).join('')}</ul>`,
   },
   {
     slug: 'plus-ou-moins-musique',
     nav: 'Plus ou moins',
-    title: 'Plus ou moins musique : quel artiste a le plus de fans ? · HitVersus',
-    desc: "Deux artistes ou deux sons : le deuxième est-il plus ou moins populaire que le premier ? Enchaîne sans te tromper. Jeu gratuit, de 1 à 10 joueurs.",
+    title: 'Plus ou moins musique : qui a le plus d’auditeurs Spotify ? · HitVersus',
+    desc: "Deux artistes, leurs auditeurs par mois sur Spotify : le deuxième en a plus ou moins ? Enchaîne sans te tromper. Jeu gratuit, de 1 à 10 joueurs.",
     h1: 'Plus ou moins, version musique',
-    lede: "Un artiste s'affiche avec son nombre de fans. Un deuxième arrive : il en a plus, ou moins ? Réponds, le chiffre tombe, et on enchaîne. Ça a l'air facile, jusqu'à ce que ça ne le soit plus.",
+    lede: "Un artiste s'affiche avec ses auditeurs par mois sur Spotify. Un deuxième arrive : il en a plus, ou moins ? Réponds, le chiffre tombe, et on enchaîne. Ça a l'air facile, jusqu'à ce que ça ne le soit plus.",
     cta: { label: 'Jouer à « Plus ou moins »', href: '/?jeu=plus' },
     faq: [
-      ["D'où viennent les chiffres ?", "De Deezer. Pour les artistes, c'est leur nombre de fans sur la plateforme. Pour les sons, c'est la note de popularité que Deezer leur donne en ce moment, ramenée sur 100. Ce n'est pas un nombre d'écoutes."],
-      ['On peut jouer avec des sons plutôt que des artistes ?', "Oui, avec tous les packs du site : Rap FR, Années 80, Disney, Hits TikTok… et un thème du jour."],
+      ["D'où viennent les chiffres ?", "De Spotify, relevés chaque jour par le site kworb.net. Pour les artistes, ce sont leurs auditeurs par mois. Pour les sons, c'est leur nombre total d'écoutes."],
+      ['On peut jouer avec des sons plutôt que des artistes ?', "Oui. Dans ce cas, on compare le nombre total d'écoutes de deux sons sur Spotify. Dans les deux cas, on peut choisir rap français, rap US, pop, ou tout mélanger."],
       ['Comment ça marche à plusieurs ?', "Tout le monde répond en même temps, en 12 secondes. Chacun a 3 vies, et le dernier debout gagne. On peut jouer jusqu'à 10."],
       ['Est-ce que ça devient plus dur ?', "Oui. Au début les écarts sont larges, puis ils se resserrent au fil des questions."],
     ],
@@ -252,7 +253,7 @@ const PAGES = [
 <h2>Seul ou à plusieurs</h2>
 <p>En solo, la première erreur arrête tout : ta série entre au classement du thème. À plusieurs, chacun a 3 vies et il faut être le dernier debout.</p>
 <h2>Quatre listes d'artistes</h2>
-<p>Tous styles mélangés, rap français, rap US ou pop. Et si tu préfères prouver que tu connais un artiste à fond, essaie <a href="/trouve-les-albums">Vrai fan</a>.</p>`,
+<p>Tous styles mélangés, rap français, rap US ou pop. Et si tu préfères prouver que tu connais un artiste à fond, essaie <a href="/trouve-les-albums">Tracklist</a>.</p>`,
   },
   {
     slug: 'comment-ajouter-sa-playlist',
@@ -298,12 +299,12 @@ const HUB = {
   slug: 'jeux-musicaux-entre-amis',
   nav: 'Tous les jeux',
   title: 'Jeux musicaux en ligne entre amis, gratuits et sans inscription · HitVersus',
-  desc: "7 jeux musicaux gratuits entre potes : tournoi de playlists, blind test en 0,2 seconde, Battle de Feat, Vrai fan, Plus ou moins… Seul ou jusqu'à 10.",
+  desc: "7 jeux musicaux gratuits entre potes : tournoi de playlists, blind test en 0,2 seconde, Battle de Feat, Tracklist, Plus ou moins… Seul ou jusqu'à 10.",
   h1: 'Jeux musicaux à jouer entre amis',
   lede: "HitVersus réunit sept jeux musicaux gratuits, sans inscription, à jouer dans le navigateur. Chacun rejoint le salon avec un code, sur son téléphone ou son ordinateur.",
   cta: { label: 'Jouer maintenant', href: '/' },
   faq: [
-    ["C'est quoi HitVersus ?", "HitVersus est un site de jeux musicaux en ligne gratuit. On y joue avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts, seul ou à plusieurs : jusqu'à 10 joueurs pour Battle de Feat, Vrai fan et Plus ou moins, 4 pour les autres jeux."],
+    ["C'est quoi HitVersus ?", "HitVersus est un site de jeux musicaux en ligne gratuit. On y joue avec ses propres playlists Spotify ou Deezer, ou avec des packs tout prêts, seul ou à plusieurs : jusqu'à 10 joueurs pour Battle de Feat, Tracklist et Plus ou moins, 4 pour les autres jeux."],
     ['Faut-il créer un compte ?', 'Non. On choisit un pseudo, on crée un salon et on partage le code ou le lien.'],
     ['Ça marche sur téléphone ?', 'Oui, sur téléphone, tablette et ordinateur, directement dans le navigateur.'],
   ],
@@ -496,10 +497,10 @@ const RAP = {
 <p>0,2 seconde pour reconnaître l'artiste et le titre. Un ad-lib peut suffire. <a href="/blind-test-rap-francais">Lancer le blind test rap français</a>.</p>
 <h2>Tournoi du meilleur son de rap</h2>
 <p>Les sons s'affrontent en poules puis en duels, et vos votes désignent le vainqueur. Trois packs : <a href="/tournoi-rap-fr">Rap FR</a>, <a href="/tournoi-rap-fr-old-school">Rap FR old school</a> et <a href="/tournoi-rap-us-et-uk">Rap US & UK</a>.</p>
-<h2>Vrai fan</h2>
-<p>Choisis un rappeur : ses albums arrivent un par un, pochette floue. Trouve le nom, puis cite les sons et les feats. <a href="/trouve-les-albums">Voir les règles de Vrai fan</a>.</p>
+<h2>Tracklist</h2>
+<p>Choisis un rappeur : ses albums arrivent un par un, pochette floue. Trouve le nom, puis cite les sons et les feats. <a href="/trouve-les-albums">Voir les règles de Tracklist</a>.</p>
 <h2>Plus ou moins</h2>
-<p>Jul a-t-il plus de fans que Booba ? Et Ninho ? <a href="/plus-ou-moins-musique">Jouer à Plus ou moins</a>.</p>
+<p>Jul a-t-il plus d'auditeurs par mois que Booba ? Et Ninho ? <a href="/plus-ou-moins-musique">Jouer à Plus ou moins</a>.</p>
 <h2>Avec vos propres sons</h2>
 <p>Collez vos playlists Spotify ou Deezer : <a href="/c-est-le-son-de-qui">C'est le son de qui ?</a> vous fait deviner qui écoute quoi, et le <a href="/tournoi-de-playlists">tournoi de playlists</a> désigne votre son commun préféré.</p>`,
 };
@@ -536,8 +537,8 @@ HUB.body = `
   <li><b><a href="/classement-a-l-aveugle">Le classement à l'aveugle</a> :</b> 10 sons arrivent un par un, classe-les de 1 à 10 sans savoir la suite.</li>
   <li><b><a href="/trouve-le-son-en-1-seconde">0,2 seconde</a> :</b> le son passe pendant 0,2 seconde, trouve l'artiste, le titre, ou les deux.</li>
   <li><b><a href="/battle-de-feat">Battle de Feat</a> :</b> cite un artiste qui a fait un feat avec le précédent. Celui qui sèche est éliminé.</li>
-  <li><b><a href="/trouve-les-albums">Vrai fan</a> :</b> retrouve les albums d'un artiste à la pochette floue, puis les sons et les feats qu'il y a dedans.</li>
-  <li><b><a href="/plus-ou-moins-musique">Plus ou moins</a> :</b> quel artiste a le plus de fans, quel son est le plus populaire ? Enchaîne sans te tromper.</li>
+  <li><b><a href="/trouve-les-albums">Tracklist</a> :</b> retrouve les albums d'un artiste à la pochette floue, puis les sons et les feats qu'il y a dedans.</li>
+  <li><b><a href="/plus-ou-moins-musique">Plus ou moins</a> :</b> quel artiste a le plus d'auditeurs par mois sur Spotify, quel son est le plus écouté ? Enchaîne sans te tromper.</li>
 </ul>
 <h2>Les blind tests par thème</h2>
 ${blindLinks('')}
@@ -673,7 +674,7 @@ const LEGAL = [
 
 <h2>Ce qui est utilisé pendant une partie</h2>
 <p><b>Ton pseudo</b> est affiché aux autres joueurs du salon. Il est aussi enregistré dans nos statistiques de fréquentation, rattaché au numéro de visiteur décrit plus bas, pour savoir combien de personnes différentes jouent.</p>
-<p><b>Les classements publics.</b> En jouant à « 0,2 seconde » avec un pack du site, ou à Battle de Feat, Vrai fan et Plus ou moins en solo, ton pseudo et ton meilleur score sont affichés publiquement dans le classement. Ils y restent un an au plus après ce score. Rien d'autre n'est montré : choisis un pseudo qui ne permet pas de t'identifier. Pour faire retirer un score, écris-nous en indiquant le pseudo et le classement.</p>
+<p><b>Les classements publics.</b> En jouant à « 0,2 seconde » avec un pack du site, ou à Battle de Feat, Tracklist et Plus ou moins en solo, ton pseudo et ton meilleur score sont affichés publiquement dans le classement. Ils y restent un an au plus après ce score. Rien d'autre n'est montré : choisis un pseudo qui ne permet pas de t'identifier. Pour faire retirer un score, écris-nous en indiquant le pseudo et le classement.</p>
 <p><b>Les playlists et artistes</b> que tu ajoutes servent à constituer la partie. Seules leurs informations publiques (titres, artistes, pochettes, extraits) sont récupérées auprès de Deezer ou Spotify.</p>
 
 <h2>Statistiques anonymes</h2>
@@ -717,8 +718,8 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# HitVersus
 - [Classement à l'aveugle](${SITE}/classement-a-l-aveugle): 10 sons arrivent un par un, il faut les classer de 1 à 10 sans connaître la suite ; un thème différent chaque jour.
 - [0,2 seconde](${SITE}/trouve-le-son-en-1-seconde): blind test où le son ne passe d'abord que pendant 0,2 seconde ; on tape l'artiste (1 point), le titre (1 point) ou les deux (3 points), multipliés de ×6 à ×1 selon la durée écoutée (0,2, 1, 2, 4, 8 ou 15 secondes).
 - [Battle de Feat](${SITE}/battle-de-feat): de 1 à 10 joueurs ; à tour de rôle, on cite un artiste qui a fait un feat avec le précédent ; chaque réponse est vérifiée et prouvée par un vrai morceau ; celui qui sèche est éliminé.
-- [Vrai fan](${SITE}/trouve-les-albums): de 1 à 10 joueurs ; un artiste au choix, ses albums arrivent un par un avec une pochette floue et un extrait ; il faut trouver le nom de l'album, puis citer ses sons et ses feats ; le jeu donne le pourcentage connu.
-- [Plus ou moins](${SITE}/plus-ou-moins-musique): de 1 à 10 joueurs ; dire si un artiste a plus ou moins de fans que le précédent, ou si un son est plus ou moins populaire (chiffres Deezer) ; une erreur arrête la série en solo, 3 vies à plusieurs.
+- [Tracklist](${SITE}/trouve-les-albums): de 1 à 10 joueurs ; un artiste au choix, ses albums arrivent un par un avec une pochette floue et un extrait ; il faut trouver le nom de l'album, puis citer ses sons et ses feats ; le jeu donne le pourcentage connu.
+- [Plus ou moins](${SITE}/plus-ou-moins-musique): de 1 à 10 joueurs ; dire si un artiste a plus ou moins d'auditeurs par mois que le précédent, ou si un son a été plus ou moins écouté (chiffres Spotify) ; une erreur arrête la série en solo, 3 vies à plusieurs.
 
 ## Blind tests par thème
 

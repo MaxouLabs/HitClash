@@ -6,7 +6,7 @@ const MODES = {
   tournoi: { label: 'HitVersus' },
   seconde: { label: '0,2 seconde' },
   feat: { label: 'Battle de Feat' },
-  fan: { label: 'Vrai fan' },
+  fan: { label: 'Tracklist' },
   plus: { label: 'Plus ou moins' },
   qui: { label: "C'est le son de qui ?" },
   aveugle: { label: "Classement à l'aveugle" },
