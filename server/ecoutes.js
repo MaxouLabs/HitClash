@@ -374,7 +374,9 @@ async function refresh() {
     }
     if (Date.now() - data.songsAt > 6 * 86400e3) {
       let n = 0;
+      const first = !data.songsAt; // premier relevé interrompu par un redémarrage : on reprend où il en était
       for (const a of LIST) {
+        if (first && data.songs[a.sid]) { n++; continue; }
         try { const l = parseSongs(await page(`artist/${a.sid}_songs.html`)); if (l.length) { data.songs[a.sid] = l; n++; } } catch {}
         if (n && n % 40 === 0) save();
         await sleep(1500);
@@ -395,5 +397,5 @@ if (process.env.DEMO === '1') {
 }
 
 const artists = (who) => LIST.filter((a) => who === 'tout' || a.style === who).map((a) => ({ id: a.id, name: a.name, sub: '', picture: a.picture, value: a.listeners }));
-const songs = (who) => LIST.filter((a) => who === 'tout' || a.style === who).flatMap((a) => (data.songs[a.sid] || []).filter((x) => x[1] >= 3e6).map(([t, n]) => ({ id: a.sid + ':' + t, name: t, sub: a.name, picture: a.picture, value: n, song: true })));
-module.exports = { artists, songs, date: () => data.at, songsReady: () => songs('tout').length >= 200, parseListeners, parseSongs, LIST };
+const songs = (who) => LIST.filter((a) => who === 'tout' || a.style === who).flatMap((a) => (data.songs[a.sid] || []).filter((x) => x[1] >= 3e6).map(([t, n]) => ({ id: a.sid + ':' + t, name: t.replace(/\s+-\s+.*$/, '') || t, sub: a.name, picture: a.picture, value: n, song: true })));
+module.exports = { artists, songs, date: () => data.at, songsReady: () => ['fr', 'us', 'pop'].every((w) => songs(w).length >= 60), parseListeners, parseSongs, LIST };

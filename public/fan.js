@@ -220,7 +220,7 @@ function renderFan() {
           <div class="fan-id"><img src="${img(f.cover)}" alt="" /><div><h1 class="${f.title.length > 16 ? 'long' : ''}">${h(f.title)}</h1><p class="dim" id="fanCount">${fanCount(f)}</p></div></div>
           ${res ? `<p class="sec-fb ${f.me && f.me.full ? 'ok' : ''}">${f.me && f.me.full ? 'Album complet, +5 !' : f.me ? `+${f.me.pts} point${f.me.pts > 1 ? 's' : ''} sur cet album` : ''}</p>
             ${f.me && f.me.x.length ? `<p class="dim fan-x">En bonus, d'une autre édition : ${f.me.x.map(h).join(', ')}.</p>` : ''}
-            ${isHost() ? `<button class="pill" id="fanNext" type="button">${last ? 'Voir le résultat' : 'Album suivant'}</button>` : '<p class="dim">La suite dans un instant.</p>'}` : form('Un son, un feat…', 'J’ai fini')}
+            ${isHost() ? `<button class="pill" id="fanNext" type="button">${last ? 'Voir le résultat' : 'Album suivant'}</button>` : '<p class="dim">La suite dans un instant.</p>'}` : form(f.feats ? 'Un son, un feat…' : 'Un son…', 'J’ai fini')}
         </div>
         <ol class="fan-rows ${f.rows.length > 12 ? 'lots' : ''}" id="fanRows" style="--half:${Math.ceil(f.rows.length / 2)}">${f.rows.map((r, i) => fanRow(r, i, res)).join('')}</ol>
         <div class="fan-foot"><div id="fanPlayers"></div>${res ? '' : '<p class="help">Bloqué sur un son ? Touche son numéro pour en écouter 8 secondes. Il ne vaudra plus qu’1 point.</p>'}</div>
